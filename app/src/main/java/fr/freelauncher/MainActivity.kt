@@ -275,7 +275,7 @@ class MainActivity : Activity() {
         return true
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         sel = 0; sub = 0; refresh(true)
     }

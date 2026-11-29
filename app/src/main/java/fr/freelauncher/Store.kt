@@ -77,7 +77,7 @@ object Loader {
         val pool = HashMap<String, String>()
         val gRe = Regex("group-title=\"([^\"]*)\"")
         var name = ""; var group = ""
-        input.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
+        input.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (raw in lines) {
                 val l = raw.trim()
                 if (l.startsWith("#EXTINF")) {
@@ -159,7 +159,7 @@ object Cache {
         if (!f.exists()) return null
         val pool = HashMap<String, String>()
         val out = ArrayList<Channel>()
-        f.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
+        f.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (l in lines) {
                 val p = l.split('\t', limit = 3)
                 if (p.size == 3) out += Channel(p[1], p[2], pool.getOrPut(p[0]) { p[0] })
