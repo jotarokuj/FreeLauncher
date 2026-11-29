@@ -37,6 +37,7 @@ class CustomizeActivity : Activity() {
         })
         val items = listOf(
             "Applications par catégorie",
+            "Numéros des chaînes (zapping)",
             "Icône d'une catégorie",
             "Fond d'écran",
             "Tout réinitialiser"
@@ -54,14 +55,16 @@ class CustomizeActivity : Activity() {
         }
         root.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        if (intent.getBooleanExtra("open_numbers", false)) manageChannelNumbers()
         lv.setOnItemClickListener { _, _, pos, _ ->
             when (pos) {
                 0 -> pickCategory("Quelle catégorie ?", false) { mapApps(it) }
-                1 -> pickCategory("Icône de quelle catégorie ?", true) { id ->
+                1 -> manageChannelNumbers()
+                2 -> pickCategory("Icône de quelle catégorie ?", true) { id ->
                     imageDialog(id, "Icône : " + Config.CATS.first { it.first == id }.second)
                 }
-                2 -> imageDialog("bg", "Fond d'écran")
-                3 -> dlg().setTitle("Tout réinitialiser ?")
+                3 -> imageDialog("bg", "Fond d'écran")
+                4 -> dlg().setTitle("Tout réinitialiser ?")
                     .setPositiveButton("Oui") { _, _ -> Config.resetAll(this); toast("Réinitialisé") }
                     .setNegativeButton("Non", null).show()
             }
@@ -73,6 +76,86 @@ class CustomizeActivity : Activity() {
         dlg().setTitle(title)
             .setItems(cats.map { it.second }.toTypedArray()) { _, i -> onPick(cats[i].first) }
             .setNegativeButton("Annuler", null).show()
+    }
+
+
+    // ---------- Numéros des chaînes ----------
+    private fun manageChannelNumbers() {
+        val map = Config.channelNumbers(this).toSortedMap()
+        val entries = map.entries.toList()
+        val labels = (listOf("＋  Assigner un numéro à une chaîne") +
+            entries.map { (num, name) -> "Chaîne $num  →  $name" }).toTypedArray()
+
+        dlg().setTitle("Numéros des chaînes")
+            .setItems(labels) { _, idx ->
+                if (idx == 0) addChannelNumberDialog()
+                else {
+                    val (num, name) = entries[idx - 1]
+                    dlg().setTitle("Chaîne $num : $name")
+                        .setItems(arrayOf("Modifier", "Supprimer")) { _, w ->
+                            if (w == 0) addChannelNumberDialog(num, name)
+                            else {
+                                Config.setChannelNumber(this, num, null)
+                                toast("Numéro $num supprimé")
+                                manageChannelNumbers()
+                            }
+                        }.setNegativeButton("Annuler", null).show()
+                }
+            }.setNegativeButton("Fermer", null).show()
+    }
+
+    private fun addChannelNumberDialog(defaultNum: Int? = null, defaultName: String = "") {
+        val srcs = Store.all(this)
+        val activeSrc = if (srcs.isNotEmpty()) srcs[Store.active(this).coerceIn(0, srcs.size - 1)] else null
+        val cachedChannels = activeSrc?.let { Cache.load(this, it) } ?: emptyList()
+
+        val numEt = EditText(this).apply {
+            hint = "Numéro (ex: 1, 2, 15...)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine()
+            if (defaultNum != null) setText(defaultNum.toString())
+        }
+        val nameEt = EditText(this).apply {
+            hint = "Nom exact de la chaîne (ex: TF1)"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine()
+            setText(defaultName)
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(numEt)
+            addView(nameEt)
+        }
+
+        val b = dlg().setTitle("Assigner un numéro").setView(box)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val n = numEt.text.toString().trim().toIntOrNull()
+                val chName = nameEt.text.toString().trim()
+                if (n != null && n > 0 && chName.isNotEmpty()) {
+                    if (defaultNum != null && defaultNum != n) Config.setChannelNumber(this, defaultNum, null)
+                    Config.setChannelNumber(this, n, chName)
+                    toast("Chaîne $n assignée à $chName")
+                    manageChannelNumbers()
+                } else {
+                    toast("Numéro ou nom invalide")
+                }
+            }.setNegativeButton("Annuler", null)
+
+        if (cachedChannels.isNotEmpty()) {
+            b.setNeutralButton("Choisir dans la liste") { _, _ ->
+                val curNum = numEt.text.toString().trim().toIntOrNull() ?: defaultNum
+                val names = cachedChannels.map { it.name }.distinct().sorted()
+                dlg().setTitle("Choisir une chaîne")
+                    .setItems(names.toTypedArray()) { _, i ->
+                        addChannelNumberDialog(curNum, names[i])
+                    }.setNegativeButton("Retour") { _, _ ->
+                        addChannelNumberDialog(curNum, nameEt.text.toString())
+                    }.show()
+            }
+        }
+        b.show()
     }
 
     // ---------- Applis par catégorie ----------

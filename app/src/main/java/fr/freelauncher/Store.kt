@@ -223,6 +223,32 @@ object Config {
         return true
     }
 
+
+    fun channelNumbers(c: Context): MutableMap<Int, String> {
+        val raw = prefs(c).getString("ch_nums", "{}") ?: "{}"
+        val obj = JSONObject(raw)
+        val out = LinkedHashMap<Int, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            k.toIntOrNull()?.let { num -> out[num] = obj.getString(k) }
+        }
+        return out
+    }
+
+    fun setChannelNumber(c: Context, num: Int, channelName: String?) {
+        val map = channelNumbers(c)
+        if (channelName.isNullOrBlank()) map.remove(num)
+        else map[num] = channelName
+        val obj = JSONObject()
+        map.toSortedMap().forEach { (k, v) -> obj.put(k.toString(), v) }
+        prefs(c).edit().putString("ch_nums", obj.toString()).apply()
+    }
+
+    fun numberForChannel(c: Context, channelName: String): Int? {
+        return channelNumbers(c).entries.firstOrNull { it.value.equals(channelName, ignoreCase = true) }?.key
+    }
+
     fun resetAll(c: Context) {
         prefs(c).edit().clear().apply()
         CATS.forEach { iconFile(c, it.first).delete() }

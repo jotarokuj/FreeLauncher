@@ -1,8 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#2E3238" android:pathData="M8,28h80v50h-80z"/>
-<path android:fillColor="#4A515A" android:pathData="M30,18h24l4,10h-32z"/>
-<path android:fillColor="#8A939E" android:pathData="M48,34a18,18 0 1,0 0.01,0z"/>
-<path android:fillColor="#1B1E22" android:pathData="M48,41a11,11 0 1,0 0.01,0z"/>
-<path android:fillColor="#C9D0D8" android:pathData="M44,46a3,3 0 1,0 0.01,0z"/>
-<path android:fillColor="#E6EAEE" android:pathData="M74,34h8v5h-8z"/>
+<!-- Photos background stack -->
+<path android:fillColor="#E2E8F0" android:pathData="M20,38h60v44h-60z"/>
+<path android:fillColor="#CBD5E0" android:pathData="M16,30h60v44h-60z"/>
+<!-- Camera body -->
+<path android:fillColor="#1A202C" android:pathData="M18,34h60a4,4 0 0,1 4,4v36a4,4 0 0,1 -4,4H18a4,4 0 0,1 -4,-4V38a4,4 0 0,1 4,-4z"/>
+<path android:fillColor="#4A5568" android:pathData="M34,26h28v8H34z"/>
+<path android:fillColor="#E2E8F0" android:pathData="M70,40h4v4h-4z"/>
+<!-- Lens outer ring -->
+<path android:fillColor="#2D3748" android:pathData="M48,56a14,14 0 1,0 0.01,0z"/>
+<path android:fillColor="#CBD5E0" android:pathData="M48,56a10,10 0 1,0 0.01,0z"/>
+<path android:fillColor="#1A202C" android:pathData="M48,56a6,6 0 1,0 0.01,0z"/>
+<path android:fillColor="#63B3ED" android:pathData="M46,54a2,2 0 1,0 0.01,0z"/>
 </vector>

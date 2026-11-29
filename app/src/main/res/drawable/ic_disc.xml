@@ -1,7 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#CFE3F5" android:pathData="M48,8a40,40 0 1,0 0.01,0z"/>
-<path android:fillColor="#8FB4D9" android:pathData="M48,30a18,18 0 1,0 0.01,0z"/>
-<path android:fillColor="#E8F2FB" android:pathData="M48,38a10,10 0 1,0 0.01,0z"/>
-<path android:fillColor="#15181D" android:pathData="M48,44a4,4 0 1,0 0.01,0z"/>
-<path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M18,34A32,32 0 0 1 40,17"/>
+<!-- Outer Silver Disc -->
+<path android:fillColor="#CBD5E0" android:pathData="M48,8a40,40 0 1,0 0.01,0z"/>
+<path android:fillColor="#E2E8F0" android:pathData="M48,12c20,0 36,16 36,36s-16,36 -36,36 -36,-16 -36,-36 16,-36 36,-36z"/>
+<path android:fillColor="#90CDF4" android:pathData="M48,16c17,0 32,15 32,32s-15,32 -32,32 -32,-15 -32,-32 15,-32 32,-32z"/>
+<path android:fillColor="#EDF2F7" android:pathData="M48,24c13,0 24,11 24,24s-11,24 -24,24 -24,-11 -24,-24 11,-24 24,-24z"/>
+<!-- Inner ring -->
+<path android:fillColor="#A0AEC0" android:pathData="M48,36a12,12 0 1,0 0.01,0z"/>
+<path android:fillColor="#1A202C" android:pathData="M48,42a6,6 0 1,0 0.01,0z"/>
+<!-- Holographic flare -->
+<path android:fillColor="#FFFFFF" android:pathData="M24,24l24,24l-12,12z" android:fillAlpha="0.6"/>
 </vector>

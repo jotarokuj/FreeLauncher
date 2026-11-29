@@ -1,7 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#D9142B" android:pathData="M12,14H84a4,4 0 0 1 4,4V68a4,4 0 0 1 -4,4H12a4,4 0 0 1 -4,-4V18a4,4 0 0 1 4,-4z"/>
-<path android:fillColor="#8E0B1D" android:pathData="M15,21h66v44h-66z"/>
-<path android:fillColor="#B3122A" android:pathData="M15,21h66l-30,44h-36z"/>
-<path android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:pathData="M40,72H56"/>
-<path android:fillColor="#B8C0C8" android:pathData="M36,76h24v5h-24z M26,81h44v5h-44z"/>
+<!-- TV Stand -->
+<path android:fillColor="#4A5568" android:pathData="M38,80h20v4H38z M30,84h36v3H30z"/>
+<!-- TV Frame -->
+<path android:fillColor="#1A202C" android:pathData="M8,14h80a4,4 0 0,1 4,4v50a4,4 0 0,1 -4,4H8a4,4 0 0,1 -4,-4V18a4,4 0 0,1 4,-4z"/>
+<!-- Screen gradient / red free style -->
+<path android:fillColor="#9B2C2C" android:pathData="M12,18h72v42H12z"/>
+<path android:fillColor="#E53E3E" android:pathData="M12,18h72l-36,42H12z"/>
+<path android:fillColor="#FFFFFF" android:pathData="M38,36c4,-3 12,-3 16,0" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+<!-- Power LED -->
+<path android:fillColor="#48BB78" android:pathData="M80,64a2,2 0 1,0 0.01,0z"/>
 </vector>

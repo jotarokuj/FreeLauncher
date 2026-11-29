@@ -112,6 +112,7 @@ class MainActivity : Activity() {
             listOf(
                 Item("Chaînes") { startActivity(Intent(this, TvActivity::class.java)) },
                 Item("Mes listes") { startActivity(Intent(this, ListsActivity::class.java)) },
+                Item("Numéros des chaînes") { startActivity(Intent(this, CustomizeActivity::class.java).putExtra("open_numbers", true)) },
                 Item("Entrées HDMI") { launch(Intent("android.media.tv.action.SETTINGS")) }
             )
         },

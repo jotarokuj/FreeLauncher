@@ -1,10 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#4A515A" android:pathData="M8,8h36v36h-36z"/>
-<path android:fillColor="#C9D0D8" android:pathData="M13,13h26v26h-26z"/>
-<path android:fillColor="#2E3238" android:pathData="M52,8h36v36h-36z"/>
-<path android:fillColor="#8A939E" android:pathData="M57,13h26v26h-26z"/>
-<path android:fillColor="#2E3238" android:pathData="M8,52h36v36h-36z"/>
-<path android:fillColor="#8A939E" android:pathData="M13,57h26v26h-26z"/>
-<path android:fillColor="#4A515A" android:pathData="M52,52h36v36h-36z"/>
-<path android:fillColor="#E6EAEE" android:pathData="M57,57h26v26h-26z"/>
+<path android:fillColor="#1B222B" android:pathData="M48,10L82,28V68L48,86L14,68V28Z"/>
+<path android:fillColor="#2D3748" android:pathData="M48,10L82,28L48,46L14,28Z"/>
+<path android:fillColor="#1A202C" android:pathData="M14,28L48,46V86L14,68Z"/>
+<path android:fillColor="#4A5568" android:pathData="M48,46L82,28V68L48,86Z"/>
+<!-- Grid dots/icons on faces -->
+<path android:fillColor="#63B3ED" android:pathData="M26,35h6v6h-6z M36,35h6v6h-6z M26,45h6v6h-6z M36,45h6v6h-6z"/>
+<path android:fillColor="#FEB2B2" android:pathData="M56,33h8v8h-8z M68,33h8v8h-8z M56,45h8v8h-8z M68,45h8v8h-8z"/>
+<path android:fillColor="#9AE6B4" android:pathData="M24,60h8v8h-8z M36,60h8v8h-8z M24,72h8v8h-8z M36,72h8v8h-8z"/>
 </vector>
