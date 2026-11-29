@@ -1,12 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<!-- Hammer (angled) -->
-<group android:pivotX="60" android:pivotY="40" android:rotation="-45">
-<path android:fillColor="#718096" android:pathData="M56,20h16v32h-16z"/>
-<path android:fillColor="#E53E3E" android:pathData="M48,12h32v12h-32z"/>
-</group>
-<!-- Wrench (crossed) -->
-<group android:pivotX="40" android:pivotY="60" android:rotation="45">
-<path android:fillColor="#4A5568" android:pathData="M36,20h8v60h-8z"/>
-<path android:fillColor="#CBD5E0" android:pathData="M30,14h20v14h-20z"/>
-</group>
+    <group android:rotation="-43" android:pivotX="48" android:pivotY="48">
+        <path android:fillColor="#252B31" android:pathData="M42,27h12v53h-12z"/>
+        <path android:fillColor="#737B82" android:pathData="M34,20h28v13h-28z"/>
+        <path android:fillColor="#B6BCC1" android:pathData="M36,20h24v5h-24z"/>
+    </group>
+    <group android:rotation="43" android:pivotX="48" android:pivotY="48">
+        <path android:fillColor="#555E66" android:pathData="M43,16h10v63h-10z"/>
+        <path android:fillColor="#D0D3D5" android:pathData="M31,12h34v15h-9l-8,-6 -8,6h-9z"/>
+        <path android:fillColor="#E3342F" android:pathData="M43,69h10v14h-10z"/>
+    </group>
 </vector>

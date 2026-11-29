@@ -1,10 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#1B222B" android:pathData="M48,10L82,28V68L48,86L14,68V28Z"/>
-<path android:fillColor="#2D3748" android:pathData="M48,10L82,28L48,46L14,28Z"/>
-<path android:fillColor="#1A202C" android:pathData="M14,28L48,46V86L14,68Z"/>
-<path android:fillColor="#4A5568" android:pathData="M48,46L82,28V68L48,86Z"/>
-<!-- Grid dots/icons on faces -->
-<path android:fillColor="#63B3ED" android:pathData="M26,35h6v6h-6z M36,35h6v6h-6z M26,45h6v6h-6z M36,45h6v6h-6z"/>
-<path android:fillColor="#FEB2B2" android:pathData="M56,33h8v8h-8z M68,33h8v8h-8z M56,45h8v8h-8z M68,45h8v8h-8z"/>
-<path android:fillColor="#9AE6B4" android:pathData="M24,60h8v8h-8z M36,60h8v8h-8z M24,72h8v8h-8z M36,72h8v8h-8z"/>
+    <path android:fillColor="#111820" android:pathData="M10,25L47,8L86,25L48,45z"/>
+    <path android:fillColor="#303942" android:pathData="M10,25L48,45V87L10,67z"/>
+    <path android:fillColor="#202830" android:pathData="M48,45L86,25V67L48,87z"/>
+    <path android:fillColor="#E7E9EA" android:pathData="M18,30l9,-4 9,5 -9,5z M34,38l9,-4 9,5 -9,5z M18,43l9,-4 9,5 -9,5z"/>
+    <path android:fillColor="#AEB7BE" android:pathData="M55,49l9,-5 12,6 -9,5z M55,61l9,-5 12,6 -9,5z"/>
+    <path android:fillColor="#F4F4F4" android:pathData="M20,57l9,5v10l-9,-5z M35,65l9,5v10l-9,-5z"/>
 </vector>

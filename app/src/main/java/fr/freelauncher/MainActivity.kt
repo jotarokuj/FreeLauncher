@@ -85,7 +85,9 @@ class MainActivity : Activity() {
     }
 
     private fun itemsOf(cat: Cat): List<Item> {
-        if (cat.id == "apps") return apps()
+        if (cat.id == "apps") return listOf(
+            Item("Films et séries (M3U)") { startActivity(Intent(this, CatalogActivity::class.java)) }
+        ) + apps()
         val mapped = Config.mapped(this, cat.id).mapNotNull { pkg ->
             try {
                 val label = packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
