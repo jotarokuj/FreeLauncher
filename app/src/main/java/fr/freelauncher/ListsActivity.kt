@@ -41,7 +41,6 @@ class ListsActivity : Activity() {
         lv = ListView(this).apply {
             selector = ColorDrawable(0x88E30613.toInt())
             divider = null
-            isItemsCanFocus = false
         }
         root.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
