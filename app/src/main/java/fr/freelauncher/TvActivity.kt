@@ -71,21 +71,46 @@ class TvActivity : Activity() {
         if (srcs.isEmpty()) {
             startActivity(Intent(this, ListsActivity::class.java)); finish(); return
         }
-        val src = srcs[Store.active(this).coerceIn(0, srcs.size - 1)]
-        status.text = "Chargement de « ${src.name} »…"
+        val s = srcs[Store.active(this).coerceIn(0, srcs.size - 1)]
+        src = s
+        loadChannels(s, intent.getBooleanExtra("refresh", false))
+    }
+
+    private var src: Source? = null
+
+    private fun showList(list: List<Channel>) {
+        val grouped = LinkedHashMap<String, List<Channel>>()
+        if (list.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = list
+        grouped.putAll(list.groupBy { it.group })
+        runOnUiThread {
+            groups = grouped; names = grouped.keys.toList(); g = 0; c = 0
+            status.text = if (list.isEmpty()) "Liste vide" else "Choisis une chaîne (OK)"
+            render()
+        }
+    }
+
+    private fun loadChannels(s: Source, force: Boolean) {
+        status.text = "Chargement de « ${s.name} »…"
+        status.visibility = View.VISIBLE
         Thread {
+            var cached: List<Channel>? = null
             try {
-                val list = Loader.load(src)
-                val grouped = LinkedHashMap<String, List<Channel>>()
-                if (list.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = list
-                grouped.putAll(list.groupBy { it.group })
-                runOnUiThread {
-                    groups = grouped; names = grouped.keys.toList(); g = 0; c = 0
-                    status.text = if (list.isEmpty()) "Liste vide" else "Choisis une chaîne (OK)"
-                    render()
+                val cc = if (force) null else Cache.load(this, s)
+                cached = cc
+                if (cc != null) showList(cc)
+                val stale = Cache.ageMs(this, s) > 24L * 3600 * 1000
+                if (cc == null || stale) {
+                    val fresh = Loader.load(s) { n ->
+                        if (cc == null) runOnUiThread { status.text = "Chargement… $n chaînes" }
+                    }
+                    Cache.save(this, s, fresh)
+                    if (cc == null) showList(fresh)
                 }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "Erreur de chargement : " + (e.message ?: e.javaClass.simpleName) }
+            } catch (t: Throwable) {
+                if (cached == null) runOnUiThread {
+                    status.text = if (t is OutOfMemoryError) "Mémoire insuffisante : liste trop grande"
+                    else "Erreur de chargement : " + (t.message ?: t.javaClass.simpleName)
+                }
             }
         }.start()
     }
@@ -157,7 +182,7 @@ class TvActivity : Activity() {
                 } else setTextColor(0xFFE8E8E8.toInt())
             }, ViewGroup.LayoutParams(-1, -2))
         }
-        footer.text = "Groupe ${g + 1}/${names.size}  •  chaîne ${c + 1}/${items.size}"
+        footer.text = "Groupe ${g + 1}/${names.size}  •  chaîne ${c + 1}/${items.size}  •  MENU : actualiser"
     }
 
     private fun play(ch: Channel) {
@@ -200,6 +225,7 @@ class TvActivity : Activity() {
                 else if (ch.url == playingUrl) setFull(true)
                 else play(ch)
             }
+            KeyEvent.KEYCODE_MENU -> src?.let { loadChannels(it, true) }
             KeyEvent.KEYCODE_BACK -> if (full) setFull(false) else finish()
             else -> return super.onKeyDown(keyCode, event)
         }

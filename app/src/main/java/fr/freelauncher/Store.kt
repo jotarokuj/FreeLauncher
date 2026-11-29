@@ -3,6 +3,11 @@ package fr.freelauncher
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.IOException
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,40 +48,47 @@ object Store {
 object Loader {
     private const val UA = "VLC/3.0.18 LibVLC/3.0.18"
 
-    fun bytes(url: String): ByteArray {
-        val con = URL(url).openConnection() as HttpURLConnection
-        con.connectTimeout = 15000
-        con.readTimeout = 30000
-        con.instanceFollowRedirects = true
-        con.setRequestProperty("User-Agent", UA)
-        return con.inputStream.use { it.readBytes() }
+    private fun open(url: String): InputStream {
+        var u = url
+        repeat(6) {
+            val con = URL(u).openConnection() as HttpURLConnection
+            con.connectTimeout = 15000
+            con.readTimeout = 60000
+            con.instanceFollowRedirects = false
+            con.setRequestProperty("User-Agent", UA)
+            val code = con.responseCode
+            if (code in 300..399) {
+                val loc = con.getHeaderField("Location") ?: throw IOException("Redirection invalide")
+                u = URL(URL(u), loc).toString()
+                con.disconnect()
+            } else return con.inputStream
+        }
+        throw IOException("Trop de redirections")
     }
 
-    private fun get(url: String): String {
-        val con = URL(url).openConnection() as HttpURLConnection
-        con.connectTimeout = 15000
-        con.readTimeout = 60000
-        con.instanceFollowRedirects = true
-        con.setRequestProperty("User-Agent", UA)
-        return con.inputStream.bufferedReader().use { it.readText() }
-    }
+    fun bytes(url: String): ByteArray = open(url).use { it.readBytes() }
 
-    fun load(s: Source): List<Channel> = if (s.type == "xtream") xtream(s) else m3u(get(s.url))
+    fun load(s: Source, progress: (Int) -> Unit = {}): List<Channel> =
+        if (s.type == "xtream") xtream(s, progress) else m3u(open(s.url), progress)
 
-    fun m3u(text: String): List<Channel> {
+    // Lecture en flux : on ne garde jamais le fichier entier en mémoire
+    fun m3u(input: InputStream, progress: (Int) -> Unit): List<Channel> {
         val out = ArrayList<Channel>()
+        val pool = HashMap<String, String>()
         val gRe = Regex("group-title=\"([^\"]*)\"")
-        val lRe = Regex("tvg-logo=\"([^\"]*)\"")
-        var name = ""; var group = ""; var logo = ""
-        for (raw in text.lineSequence()) {
-            val l = raw.trim()
-            if (l.startsWith("#EXTINF")) {
-                name = l.substringAfterLast(",").trim()
-                group = gRe.find(l)?.groupValues?.get(1)?.trim().orEmpty()
-                logo = lRe.find(l)?.groupValues?.get(1).orEmpty()
-            } else if (l.isNotEmpty() && !l.startsWith("#")) {
-                out += Channel(name.ifEmpty { l }, l, group.ifEmpty { "Sans groupe" }, logo)
-                name = ""; group = ""; logo = ""
+        var name = ""; var group = ""
+        input.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
+            for (raw in lines) {
+                val l = raw.trim()
+                if (l.startsWith("#EXTINF")) {
+                    name = l.substringAfterLast(",").trim()
+                    group = gRe.find(l)?.groupValues?.get(1)?.trim().orEmpty()
+                } else if (l.isNotEmpty() && !l.startsWith("#")) {
+                    val g = group.ifEmpty { "Sans groupe" }
+                    out += Channel(name.ifEmpty { l }, l, pool.getOrPut(g) { g })
+                    name = ""; group = ""
+                    if (out.size % 2000 == 0) progress(out.size)
+                }
             }
         }
         return out
@@ -84,27 +96,89 @@ object Loader {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun xtream(s: Source): List<Channel> {
+    private fun str(r: JsonReader): String =
+        if (r.peek() == JsonToken.NULL) { r.nextNull(); "" } else r.nextString()
+
+    private fun xtream(s: Source, progress: (Int) -> Unit): List<Channel> {
         val base = s.url.trimEnd('/')
         val api = "$base/player_api.php?username=${enc(s.user)}&password=${enc(s.pass)}"
         val cats = HashMap<String, String>()
-        val ca = JSONArray(get("$api&action=get_live_categories"))
-        for (i in 0 until ca.length()) {
-            val o = ca.getJSONObject(i)
-            cats[o.optString("category_id")] = o.optString("category_name")
+        JsonReader(InputStreamReader(open("$api&action=get_live_categories"), Charsets.UTF_8)).use { r ->
+            r.beginArray()
+            while (r.hasNext()) {
+                var id = ""; var nm = ""
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "category_id" -> id = str(r)
+                        "category_name" -> nm = str(r)
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                cats[id] = nm
+            }
+            r.endArray()
         }
-        val sa = JSONArray(get("$api&action=get_live_streams"))
-        val out = ArrayList<Channel>(sa.length())
-        for (i in 0 until sa.length()) {
-            val o = sa.getJSONObject(i)
-            out += Channel(
-                o.optString("name"),
-                "$base/live/${s.user}/${s.pass}/${o.optString("stream_id")}.ts",
-                cats[o.optString("category_id")] ?: "Autres",
-                o.optString("stream_icon")
-            )
+        val out = ArrayList<Channel>()
+        JsonReader(InputStreamReader(open("$api&action=get_live_streams"), Charsets.UTF_8)).use { r ->
+            r.beginArray()
+            while (r.hasNext()) {
+                var name = ""; var id = ""; var cat = ""
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "name" -> name = str(r)
+                        "stream_id" -> id = str(r)
+                        "category_id" -> cat = str(r)
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                out += Channel(name, "$base/live/${s.user}/${s.pass}/$id.ts", cats[cat] ?: "Autres")
+                if (out.size % 2000 == 0) progress(out.size)
+            }
+            r.endArray()
         }
         return out
+    }
+}
+
+// Cache disque : ouverture instantanée aux lancements suivants
+object Cache {
+    private fun file(c: Context, s: Source) =
+        File(c.filesDir, "ch_" + Integer.toHexString((s.type + s.url + s.user).hashCode()) + ".tsv")
+
+    fun ageMs(c: Context, s: Source): Long {
+        val f = file(c, s)
+        return if (f.exists()) System.currentTimeMillis() - f.lastModified() else Long.MAX_VALUE
+    }
+
+    fun load(c: Context, s: Source): List<Channel>? {
+        val f = file(c, s)
+        if (!f.exists()) return null
+        val pool = HashMap<String, String>()
+        val out = ArrayList<Channel>()
+        f.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
+            for (l in lines) {
+                val p = l.split('\t', limit = 3)
+                if (p.size == 3) out += Channel(p[1], p[2], pool.getOrPut(p[0]) { p[0] })
+            }
+        }
+        return if (out.isEmpty()) null else out
+    }
+
+    fun save(c: Context, s: Source, list: List<Channel>) {
+        val f = file(c, s)
+        val tmp = File(f.path + ".tmp")
+        tmp.bufferedWriter(Charsets.UTF_8, 65536).use { w ->
+            for (ch in list) {
+                w.write(ch.group.replace('\t', ' ')); w.write("\t")
+                w.write(ch.name.replace('\t', ' ')); w.write("\t")
+                w.write(ch.url); w.write("\n")
+            }
+        }
+        tmp.renameTo(f)
     }
 }
 

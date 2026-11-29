@@ -51,7 +51,7 @@ class ListsActivity : Activity() {
                 1 -> addXtream()
                 else -> {
                     Store.setActive(this, pos - 2)
-                    startActivity(Intent(this, TvActivity::class.java))
+                    startActivity(Intent(this, TvActivity::class.java).putExtra("refresh", true))
                     finish()
                 }
             }
