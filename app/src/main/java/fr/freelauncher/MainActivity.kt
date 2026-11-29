@@ -2,6 +2,7 @@ package fr.freelauncher
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,14 +23,16 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private class Item(val label: String, val action: () -> Unit)
-    private class Cat(val title: String, val icon: Int, val items: () -> List<Item>)
+    private class Cat(val id: String, val title: String, val icon: Int, val fixed: () -> List<Item>)
 
     private lateinit var cats: List<Cat>
     private var sel = 0
     private var sub = 0
+    private var appsCache: List<Item>? = null
 
     private lateinit var iconRow: FrameLayout
     private lateinit var icons: List<ImageView>
+    private lateinit var skyBg: ImageView
     private lateinit var title: TextView
     private lateinit var menu: LinearLayout
     private lateinit var dots: LinearLayout
@@ -40,10 +43,20 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         cats = buildCats()
         setContentView(buildUi())
+        applyCustom()
         refresh(false)
     }
 
-    // ---------- Contenu des menus ----------
+    override fun onResume() {
+        super.onResume()
+        if (::icons.isInitialized) {
+            appsCache = null
+            applyCustom()
+            renderMenu()
+        }
+    }
+
+    // ---------- Actions ----------
     private fun launchPkg(pkg: String) {
         val i = packageManager.getLeanbackLaunchIntentForPackage(pkg)
             ?: packageManager.getLaunchIntentForPackage(pkg)
@@ -57,61 +70,64 @@ class MainActivity : Activity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun apps(): List<Item> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-        var list = packageManager.queryIntentActivities(intent, 0)
+        appsCache?.let { return it }
+        var list = packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
         if (list.isEmpty()) {
             list = packageManager.queryIntentActivities(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         }
-        return list.filter { it.activityInfo.packageName != packageName }
+        val r = list.filter { it.activityInfo.packageName != packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
-            .map { ri ->
-                Item(ri.loadLabel(packageManager).toString()) { launchPkg(ri.activityInfo.packageName) }
-            }
+            .map { ri -> Item(ri.loadLabel(packageManager).toString()) { launchPkg(ri.activityInfo.packageName) } }
+        appsCache = r
+        return r
+    }
+
+    private fun itemsOf(cat: Cat): List<Item> {
+        if (cat.id == "apps") return apps()
+        val mapped = Config.mapped(this, cat.id).mapNotNull { pkg ->
+            try {
+                val label = packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                Item(label) { launchPkg(pkg) }
+            } catch (e: Exception) { null }
+        }
+        val all = cat.fixed() + mapped
+        return all.ifEmpty {
+            listOf(Item("Aucune app (Réglages ▸ Personnaliser)") {
+                startActivity(Intent(this, CustomizeActivity::class.java))
+            })
+        }
     }
 
     private fun buildCats() = listOf(
-        Cat("Web", R.drawable.ic_web) {
+        Cat("web", "Web", R.drawable.ic_web) {
+            listOf(Item("Navigateur") { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.free.fr"))) })
+        },
+        Cat("apps", "Applications", R.drawable.ic_apps) { emptyList() },
+        Cat("photos", "Photos", R.drawable.ic_photos) {
+            listOf(Item("Galerie") { launch(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)) })
+        },
+        Cat("tv", "Télévision", R.drawable.ic_tv) {
             listOf(
-                Item("Navigateur") { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.free.fr"))) },
-                Item("YouTube") { launchPkg("com.google.android.youtube.tv") }
+                Item("Chaînes") { startActivity(Intent(this, TvActivity::class.java)) },
+                Item("Mes listes") { startActivity(Intent(this, ListsActivity::class.java)) },
+                Item("Entrées HDMI") { launch(Intent("android.media.tv.action.SETTINGS")) }
             )
         },
-        Cat("Applications", R.drawable.ic_apps) { apps() },
-        Cat("Photos", R.drawable.ic_photos) {
-            listOf(Item("Galerie") {
-                launch(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY))
-            })
+        Cat("videos", "Vidéos", R.drawable.ic_videos) {
+            listOf(Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) })
         },
-        Cat("Télévision", R.drawable.ic_tv) {
-            listOf(
-                Item("TV en direct") { launch(Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.Channels.CONTENT_URI)) },
-                Item("Entrées HDMI") { launch(Intent("android.media.tv.action.SETTINGS")) },
-                Item("Mes enregistrements") { toast("À brancher sur ton app de replay") }
-            )
-        },
-        Cat("Vidéos", R.drawable.ic_videos) {
-            listOf(
-                Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) },
-                Item("Netflix") { launchPkg("com.netflix.ninja") },
-                Item("Prime Video") { launchPkg("com.amazon.amazonvideo.livingroom") },
-                Item("Disney+") { launchPkg("com.disney.disneyplus") }
-            )
-        },
-        Cat("Musiques", R.drawable.ic_music) {
-            listOf(
-                Item("Spotify") { launchPkg("com.spotify.tv.android") },
-                Item("YouTube Music") { launchPkg("com.google.android.youtube.tvmusic") }
-            )
-        },
-        Cat("Disques", R.drawable.ic_disc) {
+        Cat("music", "Musiques", R.drawable.ic_music) { emptyList() },
+        Cat("disc", "Disques", R.drawable.ic_disc) {
             listOf(
                 Item("Fichiers") { launchPkg("com.android.documentsui") },
                 Item("Stockage") { launch(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
             )
         },
-        Cat("Réglages", R.drawable.ic_settings) {
+        Cat("settings", "Réglages", R.drawable.ic_settings) {
             listOf(
+                Item("Personnaliser") { startActivity(Intent(this, CustomizeActivity::class.java)) },
                 Item("Paramètres") { launch(Intent(Settings.ACTION_SETTINGS)) },
                 Item("Réseau") { launch(Intent(Settings.ACTION_WIFI_SETTINGS)) },
                 Item("Affichage") { launch(Intent(Settings.ACTION_DISPLAY_SETTINGS)) },
@@ -120,18 +136,32 @@ class MainActivity : Activity() {
         }
     )
 
+    // ---------- Personnalisation ----------
+    private fun applyCustom() {
+        cats.forEachIndexed { i, cat ->
+            val f = Config.iconFile(this, cat.id)
+            val bmp = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
+            if (bmp != null) icons[i].setImageBitmap(bmp) else icons[i].setImageResource(cat.icon)
+        }
+        val bg = Config.bgFile(this)
+        val bmp = if (bg.exists()) BitmapFactory.decodeFile(bg.path) else null
+        if (bmp != null) { skyBg.setImageBitmap(bmp); skyBg.visibility = View.VISIBLE }
+        else skyBg.visibility = View.GONE
+    }
+
     // ---------- Interface ----------
-    private fun grad(vararg c: Int, o: GradientDrawable.Orientation = GradientDrawable.Orientation.TOP_BOTTOM) =
-        GradientDrawable(o, c)
+    private fun grad(vararg c: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c)
 
     private fun buildUi(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // Partie haute : ciel bleu + sol blanc
         val sky = FrameLayout(this).apply {
             background = grad(0xFF0A3A6B.toInt(), 0xFF2D8FDB.toInt(), 0xFF9AD3FA.toInt())
         }
         root.addView(sky, LinearLayout.LayoutParams(-1, 0, 0.62f))
+
+        skyBg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+        sky.addView(skyBg, FrameLayout.LayoutParams(-1, -1))
 
         sky.addView(TextView(this).apply {
             text = "free"
@@ -141,9 +171,8 @@ class MainActivity : Activity() {
             alpha = 0.9f
         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(30) })
 
-        sky.addView(View(this).apply {
-            background = grad(0xFFFFFFFF.toInt(), 0xFFB8D6EC.toInt())
-        }, FrameLayout.LayoutParams(-1, dp(46), Gravity.BOTTOM))
+        sky.addView(View(this).apply { background = grad(0xFFFFFFFF.toInt(), 0xFFB8D6EC.toInt()) },
+            FrameLayout.LayoutParams(-1, dp(46), Gravity.BOTTOM))
 
         iconRow = FrameLayout(this)
         sky.addView(iconRow, FrameLayout.LayoutParams(-1, dp(190), Gravity.BOTTOM).apply { bottomMargin = dp(14) })
@@ -159,7 +188,6 @@ class MainActivity : Activity() {
             }
         }
 
-        // Partie basse : panneau sombre
         val panel = FrameLayout(this).apply { setBackgroundColor(0xFF15181D.toInt()) }
         root.addView(panel, LinearLayout.LayoutParams(-1, 0, 0.38f))
 
@@ -174,7 +202,6 @@ class MainActivity : Activity() {
         dots = LinearLayout(this).apply { gravity = Gravity.CENTER }
         panel.addView(dots, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM).apply { bottomMargin = dp(8) })
 
-        // Date (gauche) et heure (droite)
         panel.addView(TextClock(this).apply {
             format12Hour = "EEEE\ndd/MM/yyyy"; format24Hour = "EEEE\ndd/MM/yyyy"
             textSize = 24f; setTextColor(0xFF5A6068.toInt()); setTypeface(null, Typeface.BOLD)
@@ -212,7 +239,7 @@ class MainActivity : Activity() {
 
     private fun renderMenu() {
         menu.removeAllViews()
-        val items = cats[sel].items()
+        val items = itemsOf(cats[sel])
         if (items.isEmpty()) return
         sub = sub.coerceIn(0, items.size - 1)
         val visible = 4
@@ -223,6 +250,7 @@ class MainActivity : Activity() {
                 text = items[i].label
                 textSize = 18f
                 gravity = Gravity.CENTER
+                maxLines = 1
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 if (on) {
                     setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
@@ -238,12 +266,10 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (sel > 0) { sel--; sub = 0; refresh(true) }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (sel < cats.size - 1) { sel++; sub = 0; refresh(true) }
             KeyEvent.KEYCODE_DPAD_UP -> if (sub > 0) { sub--; renderMenu() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (sub < cats[sel].items().size - 1) { sub++; renderMenu() }
-            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (sub < itemsOf(cats[sel]).size - 1) { sub++; renderMenu() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
-                cats[sel].items().getOrNull(sub)?.action?.invoke()
-            KeyEvent.KEYCODE_BACK -> return true // on reste sur l'accueil
+                itemsOf(cats[sel]).getOrNull(sub)?.action?.invoke()
+            KeyEvent.KEYCODE_BACK -> return true
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
@@ -251,6 +277,6 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        sel = 0; sub = 0; refresh(true) // bouton Home = retour au début
+        sel = 0; sub = 0; refresh(true)
     }
 }

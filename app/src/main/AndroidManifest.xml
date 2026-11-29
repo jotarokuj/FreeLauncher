@@ -3,9 +3,11 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="Free Launcher"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <activity
             android:name=".MainActivity"
@@ -18,5 +20,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".TvActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".CustomizeActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".ListsActivity" android:exported="false" android:screenOrientation="landscape" />
     </application>
 </manifest>
