@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -40,7 +39,7 @@ class TvActivity : Activity() {
     private var groups: Map<String, List<Channel>> = emptyMap()
     private var names: List<String> = emptyList()
     private var nums: MutableMap<String, Int> = HashMap()
-    private var byNumber: Map<Int, Channel> = emptyMap()
+    private var byNumber: Map<Int, Channel> = HashMap()
     private var g = 0
     private var c = 0
     private var full = false
@@ -87,6 +86,11 @@ class TvActivity : Activity() {
         loadChannels(s, intent.getBooleanExtra("refresh", false))
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (all.isNotEmpty()) rebuild()
+    }
+
     // ---------- Chargement ----------
     private fun showList(list: List<Channel>) {
         runOnUiThread { all = list; rebuild() }
@@ -118,21 +122,48 @@ class TvActivity : Activity() {
         }.start()
     }
 
-    // ---------- Groupes, tri, numéros ----------
+    // ---------- Filtrage, Groupes, Tri, Numéros ----------
+    private fun applyFilter(raw: List<Channel>): List<Channel> {
+        val fMode = Config.tvFilterMode(this)
+        val kw = Config.tvKeywordFilter(this).lowercase()
+        val s = src
+        val allowed = if (s != null) Config.allowedGroups(this, Config.srcKey(s)) else emptySet()
+
+        return raw.filter { ch ->
+            val passMode = when (fMode) {
+                1 -> nums.containsKey(ch.url) // Uniquement mes chaînes numérotées
+                2 -> allowed.isEmpty() || allowed.contains(ch.group) // Groupes sélectionnés uniquement
+                3 -> { // Masquer XXX / Adultes / VOD / 24/7 encombrants
+                    val gLow = ch.group.lowercase()
+                    val nLow = ch.name.lowercase()
+                    !gLow.contains("xxx") && !gLow.contains("adult") && !gLow.contains("18+") &&
+                        !gLow.contains("vod") && !nLow.contains("xxx") && !nLow.contains("adult")
+                }
+                else -> true
+            }
+            val passKw = if (kw.isEmpty()) true else {
+                ch.name.lowercase().contains(kw) || ch.group.lowercase().contains(kw)
+            }
+            passMode && passKw
+        }
+    }
+
     private fun rebuild() {
         val prevName = names.getOrNull(g)
         val prevUrl = cur().getOrNull(c)?.url
         val mode = Config.sortMode(this)
+        val filteredAll = applyFilter(all)
+
         fun sorted(l: List<Channel>): List<Channel> = when (mode) {
             1 -> l.sortedBy { it.name.lowercase() }
             2 -> l.sortedBy { nums[it.url] ?: Int.MAX_VALUE }
             else -> l
         }
-        val numbered = all.filter { nums.containsKey(it.url) }.sortedBy { nums[it.url] ?: 0 }
+        val numbered = filteredAll.filter { nums.containsKey(it.url) }.sortedBy { nums[it.url] ?: 0 }
         val grouped = LinkedHashMap<String, List<Channel>>()
         if (numbered.isNotEmpty()) grouped["★ Mes chaînes"] = numbered
-        if (all.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = sorted(all)
-        for ((k, v) in all.groupBy { it.group }) grouped[k] = sorted(v)
+        if (filteredAll.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = sorted(filteredAll)
+        for ((k, v) in filteredAll.groupBy { it.group }) grouped[k] = sorted(v)
         groups = grouped
         names = grouped.keys.toList()
         val bn = HashMap<Int, Channel>()
@@ -148,7 +179,11 @@ class TvActivity : Activity() {
                 c = if (ci >= 0) ci else 0
             }
         }
-        status.text = if (all.isEmpty()) "Liste vide" else "Choisis une chaîne (OK)"
+        status.text = when {
+            all.isEmpty() -> "Liste vide"
+            filteredAll.isEmpty() -> "Aucune chaîne avec ce filtre (Réglages ▸ Personnaliser)"
+            else -> "Choisis une chaîne (OK)"
+        }
         render()
     }
 
@@ -253,7 +288,10 @@ class TvActivity : Activity() {
         title.text = if (names.isEmpty()) "Télévision" else "‹  ${names[g]}  ›"
         menu.removeAllViews()
         val items = cur()
-        if (items.isEmpty()) return
+        if (items.isEmpty()) {
+            footer.text = "Aucune chaîne affichée  •  MENU : actualiser"
+            return
+        }
         c = c.coerceIn(0, items.size - 1)
         val start = (c - 1).coerceIn(0, maxOf(0, items.size - 4))
         for (i in start until minOf(items.size, start + 4)) {
@@ -265,7 +303,7 @@ class TvActivity : Activity() {
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 if (on) {
                     textSize = 19f
-                    setTextColor(Color.WHITE); setTypeface(Ui.medium, Typeface.BOLD)
+                    setTextColor(Color.WHITE); setTypeface(Ui.medium, android.graphics.Typeface.BOLD)
                     background = Ui.pill(dp(10).toFloat(), dp(1))
                 } else {
                     textSize = 16f; typeface = Ui.medium
@@ -273,7 +311,7 @@ class TvActivity : Activity() {
                 }
             }, ViewGroup.LayoutParams(-1, -2))
         }
-        footer.text = "Groupe ${g + 1}/${names.size}  •  ${c + 1}/${items.size}  •  OK long : n° de chaîne  •  MENU : actualiser"
+        footer.text = "Groupe ${g + 1}/${names.size}  •  ${c + 1}/${items.size}  •  OK long : n°  •  MENU : actualiser"
     }
 
     private fun play(ch: Channel) {

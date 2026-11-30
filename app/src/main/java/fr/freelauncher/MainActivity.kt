@@ -102,7 +102,7 @@ class MainActivity : Activity() {
 
     private fun buildCats() = listOf(
         Cat("web", "Web", R.drawable.ic_web) {
-            listOf(Item("Navigateur") { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.free.fr"))) })
+            listOf(Item("Navigateur") { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))) })
         },
         Cat("apps", "Applications", R.drawable.ic_apps) { emptyList() },
         Cat("photos", "Photos", R.drawable.ic_photos) {
@@ -120,6 +120,16 @@ class MainActivity : Activity() {
                 Item("Films (Nuvio)") { startActivity(Intent(this, CatalogActivity::class.java).putExtra("type", "movie")) },
                 Item("Séries (Nuvio)") { startActivity(Intent(this, CatalogActivity::class.java).putExtra("type", "series")) },
                 Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) }
+            )
+        },
+        Cat("western", "Western", R.drawable.ic_videos) {
+            listOf(
+                Item("Films Western (Nuvio)") {
+                    startActivity(Intent(this, CatalogActivity::class.java)
+                        .putExtra("type", "movie")
+                        .putExtra("genre", "Western")
+                        .putExtra("title", "Films Western"))
+                }
             )
         },
         Cat("music", "Musiques", R.drawable.ic_music) { emptyList() },
@@ -165,7 +175,7 @@ class MainActivity : Activity() {
         sky.addView(skyBg, FrameLayout.LayoutParams(-1, -1))
 
         sky.addView(TextView(this).apply {
-            text = "free"
+            text = "reef"
             textSize = 62f
             setTextColor(Color.WHITE)
             setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC), Typeface.BOLD_ITALIC)

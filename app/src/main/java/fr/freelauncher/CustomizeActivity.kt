@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -39,8 +38,9 @@ class CustomizeActivity : Activity() {
             "Applications par catégorie",
             "Icône d'une catégorie",
             "Fond d'écran",
-            "Tri des chaînes et numéros",
-            "Lien Nuvio (films et séries)",
+            "Filtrage et tri des chaînes",
+            "Application Nuvio (choix du fork et format)",
+            "Clé API TMDB",
             "Tout réinitialiser"
         )
         val lv = ListView(this).apply {
@@ -63,9 +63,10 @@ class CustomizeActivity : Activity() {
                     imageDialog(id, "Icône : " + Config.CATS.first { it.first == id }.second)
                 }
                 2 -> imageDialog("bg", "Fond d'écran")
-                3 -> sortDialog()
-                4 -> nuvioDialog()
-                5 -> dlg().setTitle("Tout réinitialiser ?")
+                3 -> tvFilterAndSortMenu()
+                4 -> nuvioSettingsMenu()
+                5 -> tmdbDialog()
+                6 -> dlg().setTitle("Tout réinitialiser ?")
                     .setPositiveButton("Oui") { _, _ -> Config.resetAll(this); toast("Réinitialisé") }
                     .setNegativeButton("Non", null).show()
             }
@@ -167,22 +168,154 @@ class CustomizeActivity : Activity() {
 
     private fun fail() = runOnUiThread { toast("Impossible de charger l'image") }
 
-    // ---------- Tri / numéros des chaînes ----------
+    // ---------- Filtrage et tri des chaînes ----------
+    private fun tvFilterAndSortMenu() {
+        val curFilter = when (Config.tvFilterMode(this)) {
+            1 -> "Mes chaînes numérotées uniquement"
+            2 -> "Groupes sélectionnés uniquement"
+            3 -> "Masquer Adultes / VOD"
+            else -> "Tout afficher"
+        }
+        val curKw = Config.tvKeywordFilter(this)
+        val options = arrayOf(
+            "Mode d'affichage ($curFilter)",
+            "Choisir les groupes visibles",
+            "Filtre par mot-clé (${if (curKw.isEmpty()) "aucun" else curKw})",
+            "Ordre de tri des chaînes",
+            "Effacer les numéros de chaînes"
+        )
+        dlg().setTitle("Filtrage et tri des chaînes")
+            .setItems(options) { _, w ->
+                when (w) {
+                    0 -> tvFilterModeDialog()
+                    1 -> selectGroupsDialog()
+                    2 -> keywordFilterDialog()
+                    3 -> sortDialog()
+                    4 -> {
+                        val s = Store.all(this).getOrNull(Store.active(this))
+                        if (s != null) { Config.saveNums(this, Config.srcKey(s), HashMap()); toast("Numéros effacés") }
+                    }
+                }
+            }.setNegativeButton("Fermer", null).show()
+    }
+
+    private fun tvFilterModeDialog() {
+        val labels = arrayOf(
+            "Tout afficher (par défaut)",
+            "Mes chaînes numérotées uniquement (★)",
+            "Uniquement les groupes autorisés",
+            "Masquer Adultes (XXX) et VOD"
+        )
+        dlg().setTitle("Que faut-il afficher dans les chaînes ?")
+            .setSingleChoiceItems(labels, Config.tvFilterMode(this)) { d, i ->
+                Config.setTvFilterMode(this, i)
+                toast("Filtre appliqué")
+                d.dismiss()
+            }.setNegativeButton("Annuler", null).show()
+    }
+
+    private fun selectGroupsDialog() {
+        val s = Store.all(this).getOrNull(Store.active(this))
+        if (s == null) { toast("Aucune liste active"); return }
+        val cached = Cache.load(this, s)
+        if (cached.isNullOrEmpty()) {
+            toast("Ouvre d'abord Télévision ▸ Chaînes pour charger les groupes")
+            return
+        }
+        val allGroups = cached.map { it.group }.distinct().sorted()
+        val key = Config.srcKey(s)
+        val before = Config.allowedGroups(this, key)
+        val checked = BooleanArray(allGroups.size) { before.isEmpty() || before.contains(allGroups[it]) }
+
+        dlg().setTitle("Groupes visibles (${allGroups.size})")
+            .setMultiChoiceItems(allGroups.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val selected = allGroups.indices.filter { checked[it] }.map { allGroups[it] }.toSet()
+                Config.setAllowedGroups(this, key, selected)
+                Config.setTvFilterMode(this, 2)
+                toast("${selected.size} groupe(s) affiché(s)")
+            }
+            .setNeutralButton("Tout cocher") { _, _ ->
+                Config.setAllowedGroups(this, key, emptySet())
+                Config.setTvFilterMode(this, 0)
+                toast("Tous les groupes réactivés")
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun keywordFilterDialog() {
+        val et = EditText(this).apply {
+            hint = "Ex: FR, Canal, Sport… (vide = désactiver)"
+            setSingleLine()
+            setText(Config.tvKeywordFilter(this))
+        }
+        dlg().setTitle("Filtrer les chaînes par mot-clé")
+            .setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(et, -1, -2) })
+            .setPositiveButton("Appliquer") { _, _ ->
+                Config.setTvKeywordFilter(this, et.text.toString())
+                toast("Filtre mot-clé enregistré")
+            }
+            .setNeutralButton("Effacer") { _, _ ->
+                Config.setTvKeywordFilter(this, "")
+                toast("Filtre effacé")
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
     private fun sortDialog() {
         val labels = arrayOf("Ordre de la liste (par défaut)", "Alphabétique (A → Z)", "Par numéro (mes numéros d'abord)")
         dlg().setTitle("Tri des chaînes")
             .setSingleChoiceItems(labels, Config.sortMode(this)) { d, i ->
                 Config.setSortMode(this, i); toast("Tri enregistré"); d.dismiss()
-            }
-            .setNeutralButton("Effacer les numéros") { _, _ ->
-                val s = Store.all(this).getOrNull(Store.active(this))
-                if (s != null) { Config.saveNums(this, Config.srcKey(s), HashMap()); toast("Numéros effacés") }
-            }
-            .setNegativeButton("Fermer", null).show()
+            }.setNegativeButton("Fermer", null).show()
     }
 
-    // ---------- Lien Nuvio ----------
-    private fun nuvioDialog() {
+    // ---------- Choix du fork Nuvio & Lien ----------
+    private fun nuvioSettingsMenu() {
+        val curPkg = Config.nuvioPackage(this).ifEmpty { "Auto" }
+        dlg().setTitle("Configuration Nuvio")
+            .setItems(arrayOf(
+                "Choisir l'application / fork Nuvio ($curPkg)",
+                "Format du lien profond Nuvio",
+                "Tester l'ouverture (Matrix)"
+            )) { _, w ->
+                when (w) {
+                    0 -> pickNuvioAppDialog()
+                    1 -> nuvioFormatDialog()
+                    2 -> Nuvio.open(this, "movie", "tt0133093", "603")?.let { toast(it) }
+                }
+            }.setNegativeButton("Fermer", null).show()
+    }
+
+    private fun pickNuvioAppDialog() {
+        val pm = packageManager
+        val seen = HashSet<String>()
+        val allApps = (pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0) +
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0))
+            .filter { it.activityInfo.packageName != packageName && seen.add(it.activityInfo.packageName) }
+            .map { it.activityInfo.packageName to "${it.loadLabel(pm)} (${it.activityInfo.packageName})" }
+            .sortedWith(compareByDescending<Pair<String, String>> {
+                it.first.lowercase().contains("nuvio") || it.second.lowercase().contains("nuvio")
+            }.thenBy { it.second.lowercase() })
+
+        if (allApps.isEmpty()) {
+            toast("Aucune application trouvée")
+            return
+        }
+
+        val labels = arrayOf("Détection automatique") + allApps.map { it.second }.toTypedArray()
+        val pkgs = listOf("") + allApps.map { it.first }
+        val currentIdx = pkgs.indexOf(Config.nuvioPackage(this)).coerceAtLeast(0)
+
+        dlg().setTitle("Quelle application Nuvio utiliser ?")
+            .setSingleChoiceItems(labels, currentIdx) { d, i ->
+                Config.setNuvioPackage(this, pkgs[i])
+                toast(if (i == 0) "Détection auto activée" else "Sélectionné : ${allApps[i - 1].first}")
+                d.dismiss()
+            }.setNegativeButton("Annuler", null).show()
+    }
+
+    private fun nuvioFormatDialog() {
         val labels = arrayOf("Ouvrir seulement l'app Nuvio") + Nuvio.TEMPLATES
         var choice = Config.nuvioMode(this).coerceIn(0, labels.size - 1)
         dlg().setTitle("Format du lien Nuvio")
@@ -191,6 +324,26 @@ class CustomizeActivity : Activity() {
             .setNeutralButton("Tester (Matrix)") { _, _ ->
                 Config.setNuvioMode(this, choice)
                 Nuvio.open(this, "movie", "tt0133093", "603")?.let { toast(it) }
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    // ---------- Clé API TMDB ----------
+    private fun tmdbDialog() {
+        val et = EditText(this).apply {
+            hint = "Clé API TMDB v3"
+            setSingleLine()
+            setText(Config.tmdbKey(this@CustomizeActivity))
+        }
+        dlg().setTitle("Clé API TMDB")
+            .setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(et, -1, -2) })
+            .setPositiveButton("Enregistrer") { _, _ ->
+                Config.setTmdbKey(this, et.text.toString())
+                toast("Clé TMDB enregistrée")
+            }
+            .setNeutralButton("Par défaut") { _, _ ->
+                Config.setTmdbKey(this, Config.TMDB_API_KEY)
+                toast("Clé restaurée")
             }
             .setNegativeButton("Annuler", null).show()
     }

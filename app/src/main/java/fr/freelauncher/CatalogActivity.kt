@@ -18,16 +18,32 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-// Catalogue films / séries (Cinemeta, le catalogue public de Stremio/Nuvio) : OK ouvre le titre dans Nuvio
+// Catalogue films / séries / western via TMDB (avec clé API) et résolution IMDb pour Nuvio
 class CatalogActivity : Activity() {
-    private class Meta(val id: String, val name: String, val year: String, val rating: String, val tmdb: String)
+    private class Meta(val imdbId: String, val name: String, val year: String, val rating: String, val tmdbId: String)
+
+    // (Nom Cinemeta, ID Genre TMDB, Libellé FR)
+    private data class GenreItem(val cinemeta: String, val tmdbMovieId: Int, val tmdbTvId: Int, val label: String)
 
     private val genres = listOf(
-        "" to "Populaires", "Action" to "Action", "Adventure" to "Aventure", "Animation" to "Animation",
-        "Comedy" to "Comédie", "Crime" to "Crime", "Documentary" to "Documentaire", "Drama" to "Drame",
-        "Family" to "Famille", "Fantasy" to "Fantastique", "History" to "Histoire", "Horror" to "Horreur",
-        "Mystery" to "Mystère", "Romance" to "Romance", "Sci-Fi" to "Science-fiction",
-        "Thriller" to "Thriller", "War" to "Guerre", "Western" to "Western"
+        GenreItem("", 0, 0, "Populaires"),
+        GenreItem("Western", 37, 37, "Western"),
+        GenreItem("Action", 28, 10759, "Action"),
+        GenreItem("Adventure", 12, 10759, "Aventure"),
+        GenreItem("Animation", 16, 16, "Animation"),
+        GenreItem("Comedy", 35, 35, "Comédie"),
+        GenreItem("Crime", 80, 80, "Crime"),
+        GenreItem("Documentary", 99, 99, "Documentaire"),
+        GenreItem("Drama", 18, 18, "Drame"),
+        GenreItem("Family", 10751, 10751, "Famille"),
+        GenreItem("Fantasy", 14, 10765, "Fantastique"),
+        GenreItem("History", 36, 36, "Histoire"),
+        GenreItem("Horror", 27, 9648, "Horreur"),
+        GenreItem("Mystery", 9648, 9648, "Mystère"),
+        GenreItem("Romance", 10749, 10749, "Romance"),
+        GenreItem("Sci-Fi", 878, 10765, "Science-fiction"),
+        GenreItem("Thriller", 53, 80, "Thriller"),
+        GenreItem("War", 10752, 10768, "Guerre")
     )
 
     private lateinit var lv: ListView
@@ -35,9 +51,10 @@ class CatalogActivity : Activity() {
     private lateinit var sub: TextView
     private val metas = ArrayList<Meta>()
     private var type = "movie"
+    private var customTitle: String? = null
     private var gi = 0
     private var query = ""
-    private var skip = 0
+    private var page = 1
     private var hasMore = false
     private var loading = false
 
@@ -46,6 +63,13 @@ class CatalogActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         type = intent.getStringExtra("type") ?: "movie"
+        customTitle = intent.getStringExtra("title")
+        val initGenre = intent.getStringExtra("genre")
+        if (!initGenre.isNullOrEmpty()) {
+            val idx = genres.indexOfFirst { it.cinemeta.equals(initGenre, ignoreCase = true) }
+            if (idx >= 0) gi = idx
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.panelBg()
@@ -68,12 +92,7 @@ class CatalogActivity : Activity() {
         lv.setOnItemClickListener { _, _, pos, _ ->
             when {
                 pos == 0 -> askSearch()
-                pos - 1 < metas.size -> {
-                    val m = metas[pos - 1]
-                    Nuvio.open(this, type, m.id, m.tmdb.ifEmpty { null })?.let {
-                        Toast.makeText(this, it, Toast.LENGTH_LONG).show()
-                    }
-                }
+                pos - 1 < metas.size -> openMeta(metas[pos - 1])
                 else -> load(false)
             }
         }
@@ -82,9 +101,36 @@ class CatalogActivity : Activity() {
         load(true)
     }
 
+    private fun openMeta(m: Meta) {
+        if (m.imdbId.isNotEmpty()) {
+            Nuvio.open(this, type, m.imdbId, m.tmdbId.ifEmpty { null })?.let {
+                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        // Résoudre l'ID IMDb via TMDB si manquant
+        val key = Config.tmdbKey(this)
+        val tmdbMedia = if (type == "series") "tv" else "movie"
+        Toast.makeText(this, "Ouverture…", Toast.LENGTH_SHORT).show()
+        Thread {
+            var resolvedImdb = ""
+            try {
+                val extUrl = "https://api.themoviedb.org/3/$tmdbMedia/${m.tmdbId}/external_ids?api_key=$key"
+                val obj = JSONObject(Loader.text(extUrl))
+                resolvedImdb = obj.optString("imdb_id")
+            } catch (_: Throwable) {}
+            runOnUiThread {
+                Nuvio.open(this, type, resolvedImdb, m.tmdbId.ifEmpty { null })?.let {
+                    Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     private fun updateHead() {
-        head.text = (if (type == "movie") "Films" else "Séries") + "  •  via Nuvio"
-        sub.text = if (query.isNotEmpty()) "Recherche : $query" else "‹  ${genres[gi].second}  ›"
+        val baseLabel = customTitle ?: (if (type == "movie") "Films" else "Séries")
+        head.text = "$baseLabel  •  via Nuvio"
+        sub.text = if (query.isNotEmpty()) "Recherche : $query" else "‹  ${genres[gi].label}  ›"
     }
 
     private fun refreshList() {
@@ -111,28 +157,66 @@ class CatalogActivity : Activity() {
     private fun load(reset: Boolean) {
         if (loading) return
         loading = true
-        if (reset) { metas.clear(); skip = 0; hasMore = false; refreshList() }
+        if (reset) { metas.clear(); page = 1; hasMore = false; refreshList() }
         Thread {
             try {
-                val extras = ArrayList<String>()
-                if (query.isNotEmpty()) extras += "search=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-                else if (genres[gi].first.isNotEmpty()) extras += "genre=" + genres[gi].first
-                if (skip > 0) extras += "skip=$skip"
-                val url = "https://v3-cinemeta.strem.io/catalog/$type/top" +
-                    (if (extras.isEmpty()) "" else "/" + extras.joinToString("&")) + ".json"
-                val arr = JSONObject(Loader.text(url)).optJSONArray("metas") ?: JSONArray()
+                val key = Config.tmdbKey(this)
                 val fresh = ArrayList<Meta>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val id = o.optString("id")
-                    if (!id.startsWith("tt")) continue
-                    fresh += Meta(id, o.optString("name"),
-                        o.optString("releaseInfo").ifEmpty { o.optString("year") },
-                        o.optString("imdbRating"), o.optString("moviedb_id"))
+                var totalPages = 1
+
+                if (key.isNotEmpty()) {
+                    val tmdbMedia = if (type == "series") "tv" else "movie"
+                    val gItem = genres[gi]
+                    val gId = if (type == "series") gItem.tmdbTvId else gItem.tmdbMovieId
+                    val url = if (query.isNotEmpty()) {
+                        val qEnc = URLEncoder.encode(query, "UTF-8")
+                        "https://api.themoviedb.org/3/search/$tmdbMedia?api_key=$key&language=fr-FR&query=$qEnc&page=$page&include_adult=false"
+                    } else if (gId > 0) {
+                        "https://api.themoviedb.org/3/discover/$tmdbMedia?api_key=$key&language=fr-FR&with_genres=$gId&sort_by=popularity.desc&page=$page&include_adult=false"
+                    } else {
+                        "https://api.themoviedb.org/3/$tmdbMedia/popular?api_key=$key&language=fr-FR&page=$page"
+                    }
+                    val rootObj = JSONObject(Loader.text(url))
+                    totalPages = rootObj.optInt("total_pages", 1)
+                    val arr = rootObj.optJSONArray("results") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val tmdbId = o.optInt("id", 0)
+                        if (tmdbId == 0) continue
+                        val title = o.optString("title").ifEmpty { o.optString("name") }
+                        val rawDate = o.optString("release_date").ifEmpty { o.optString("first_air_date") }
+                        val year = if (rawDate.length >= 4) rawDate.substring(0, 4) else ""
+                        val vote = o.optDouble("vote_average", 0.0)
+                        val rating = if (vote > 0.0) String.format("%.1f", vote) else ""
+                        fresh += Meta("", title, year, rating, tmdbId.toString())
+                    }
+                } else {
+                    // Fallback Cinemeta
+                    val extras = ArrayList<String>()
+                    if (query.isNotEmpty()) extras += "search=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+                    else if (genres[gi].cinemeta.isNotEmpty()) extras += "genre=" + genres[gi].cinemeta
+                    val skip = (page - 1) * 20
+                    if (skip > 0) extras += "skip=$skip"
+                    val url = "https://v3-cinemeta.strem.io/catalog/$type/top" +
+                        (if (extras.isEmpty()) "" else "/" + extras.joinToString("&")) + ".json"
+                    val arr = JSONObject(Loader.text(url)).optJSONArray("metas") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.optString("id")
+                        if (!id.startsWith("tt")) continue
+                        fresh += Meta(id, o.optString("name"),
+                            o.optString("releaseInfo").ifEmpty { o.optString("year") },
+                            o.optString("imdbRating"), o.optString("moviedb_id"))
+                    }
+                    totalPages = if (arr.length() >= 20) page + 1 else page
                 }
+
                 runOnUiThread {
-                    metas.addAll(fresh); skip += arr.length(); hasMore = arr.length() >= 20
-                    loading = false; refreshList()
+                    metas.addAll(fresh)
+                    hasMore = page < totalPages
+                    page++
+                    loading = false
+                    refreshList()
                 }
             } catch (t: Throwable) {
                 runOnUiThread {
