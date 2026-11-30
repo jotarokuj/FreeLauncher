@@ -27,7 +27,7 @@ class ListsActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF15181D.toInt())
+            background = Ui.panelBg()
             setPadding(dp(60), dp(30), dp(60), dp(20))
         }
         root.addView(TextView(this).apply {
@@ -39,7 +39,7 @@ class ListsActivity : Activity() {
             setPadding(0, dp(4), 0, dp(12))
         })
         lv = ListView(this).apply {
-            selector = ColorDrawable(0x88E30613.toInt())
+            selector = Ui.pill(dp(10).toFloat(), 1)
             divider = null
         }
         root.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))

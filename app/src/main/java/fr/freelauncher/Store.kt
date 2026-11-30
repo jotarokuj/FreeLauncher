@@ -77,7 +77,7 @@ object Loader {
         val pool = HashMap<String, String>()
         val gRe = Regex("group-title=\"([^\"]*)\"")
         var name = ""; var group = ""
-        input.bufferedReader(Charsets.UTF_8).useLines { lines ->
+        input.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
             for (raw in lines) {
                 val l = raw.trim()
                 if (l.startsWith("#EXTINF")) {
@@ -159,7 +159,7 @@ object Cache {
         if (!f.exists()) return null
         val pool = HashMap<String, String>()
         val out = ArrayList<Channel>()
-        f.bufferedReader(Charsets.UTF_8).useLines { lines ->
+        f.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
             for (l in lines) {
                 val p = l.split('\t', limit = 3)
                 if (p.size == 3) out += Channel(p[1], p[2], pool.getOrPut(p[0]) { p[0] })
@@ -221,32 +221,6 @@ object Config {
             bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it)
         }
         return true
-    }
-
-
-    fun channelNumbers(c: Context): MutableMap<Int, String> {
-        val raw = prefs(c).getString("ch_nums", "{}") ?: "{}"
-        val obj = JSONObject(raw)
-        val out = LinkedHashMap<Int, String>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            k.toIntOrNull()?.let { num -> out[num] = obj.getString(k) }
-        }
-        return out
-    }
-
-    fun setChannelNumber(c: Context, num: Int, channelName: String?) {
-        val map = channelNumbers(c)
-        if (channelName.isNullOrBlank()) map.remove(num)
-        else map[num] = channelName
-        val obj = JSONObject()
-        map.toSortedMap().forEach { (k, v) -> obj.put(k.toString(), v) }
-        prefs(c).edit().putString("ch_nums", obj.toString()).apply()
-    }
-
-    fun numberForChannel(c: Context, channelName: String): Int? {
-        return channelNumbers(c).entries.firstOrNull { it.value.equals(channelName, ignoreCase = true) }?.key
     }
 
     fun resetAll(c: Context) {

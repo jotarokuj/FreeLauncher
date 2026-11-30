@@ -24,7 +24,5 @@
         <activity android:name=".TvActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".CustomizeActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".ListsActivity" android:exported="false" android:screenOrientation="landscape" />
-        <activity android:name=".CatalogActivity" android:exported="false" android:screenOrientation="landscape" />
-        <activity android:name=".VideoPlayerActivity" android:exported="false" android:screenOrientation="landscape" />
     </application>
 </manifest>

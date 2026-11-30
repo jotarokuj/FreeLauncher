@@ -13,10 +13,10 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 
@@ -85,9 +85,7 @@ class MainActivity : Activity() {
     }
 
     private fun itemsOf(cat: Cat): List<Item> {
-        if (cat.id == "apps") return listOf(
-            Item("Films et séries (M3U)") { startActivity(Intent(this, CatalogActivity::class.java)) }
-        ) + apps()
+        if (cat.id == "apps") return apps()
         val mapped = Config.mapped(this, cat.id).mapNotNull { pkg ->
             try {
                 val label = packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
@@ -114,7 +112,6 @@ class MainActivity : Activity() {
             listOf(
                 Item("Chaînes") { startActivity(Intent(this, TvActivity::class.java)) },
                 Item("Mes listes") { startActivity(Intent(this, ListsActivity::class.java)) },
-                Item("Numéros des chaînes") { startActivity(Intent(this, CustomizeActivity::class.java).putExtra("open_numbers", true)) },
                 Item("Entrées HDMI") { launch(Intent("android.media.tv.action.SETTINGS")) }
             )
         },
@@ -144,7 +141,7 @@ class MainActivity : Activity() {
         cats.forEachIndexed { i, cat ->
             val f = Config.iconFile(this, cat.id)
             val bmp = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
-            if (bmp != null) icons[i].setImageBitmap(bmp) else icons[i].setImageResource(cat.icon)
+            if (bmp != null) icons[i].setImageBitmap(Ui.withReflection(bmp)) else icons[i].setImageResource(cat.icon)
         }
         val bg = Config.bgFile(this)
         val bmp = if (bg.exists()) BitmapFactory.decodeFile(bg.path) else null
@@ -153,66 +150,64 @@ class MainActivity : Activity() {
     }
 
     // ---------- Interface ----------
-    private fun grad(vararg c: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, c)
-
     private fun buildUi(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val sky = FrameLayout(this).apply {
-            background = grad(0xFF0A3A6B.toInt(), 0xFF2D8FDB.toInt(), 0xFF9AD3FA.toInt())
-        }
+        val sky = FrameLayout(this)
         root.addView(sky, LinearLayout.LayoutParams(-1, 0, 0.62f))
+        sky.addView(RaysView(this), FrameLayout.LayoutParams(-1, -1))
 
         skyBg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
         sky.addView(skyBg, FrameLayout.LayoutParams(-1, -1))
 
         sky.addView(TextView(this).apply {
             text = "free"
-            textSize = 64f
+            textSize = 62f
             setTextColor(Color.WHITE)
             setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC), Typeface.BOLD_ITALIC)
-            alpha = 0.9f
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(30) })
+            setShadowLayer(18f, 0f, 4f, 0x66062A5C)
+            alpha = 0.92f
+        }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
 
-        sky.addView(View(this).apply { background = grad(0xFFFFFFFF.toInt(), 0xFFB8D6EC.toInt()) },
-            FrameLayout.LayoutParams(-1, dp(46), Gravity.BOTTOM))
+        // sol brillant
+        sky.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x55FFFFFF, 0xE8FFFFFF.toInt(), 0xFFCFE0EE.toInt()))
+        }, FrameLayout.LayoutParams(-1, dp(64), Gravity.BOTTOM))
 
         iconRow = FrameLayout(this)
-        sky.addView(iconRow, FrameLayout.LayoutParams(-1, dp(190), Gravity.BOTTOM).apply { bottomMargin = dp(14) })
+        sky.addView(iconRow, FrameLayout.LayoutParams(-1, dp(270), Gravity.BOTTOM).apply { bottomMargin = -dp(6) })
         icons = cats.map { c ->
             ImageView(this).apply {
                 setImageResource(c.icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(8), dp(8), dp(8), dp(8))
                 pivotX = dp(48).toFloat()
-                pivotY = dp(96).toFloat()
+                pivotY = dp(90).toFloat()
             }.also {
-                iconRow.addView(it, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
+                iconRow.addView(it, FrameLayout.LayoutParams(dp(96), dp(126), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
             }
         }
 
-        val panel = FrameLayout(this).apply { setBackgroundColor(0xFF15181D.toInt()) }
+        val panel = FrameLayout(this).apply { background = Ui.panelBg() }
         root.addView(panel, LinearLayout.LayoutParams(-1, 0, 0.38f))
+        panel.addView(View(this).apply { setBackgroundColor(0x33FFFFFF) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP))
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         panel.addView(col, FrameLayout.LayoutParams(-1, -1))
         title = TextView(this).apply {
-            textSize = 34f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+            textSize = 34f; setTextColor(Color.WHITE); typeface = Ui.medium; gravity = Gravity.CENTER
+            setShadowLayer(8f, 0f, 2f, 0x99000000.toInt())
         }
         col.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(menu, LinearLayout.LayoutParams(dp(340), -2).apply { topMargin = dp(6) })
+        col.addView(menu, LinearLayout.LayoutParams(dp(380), -2).apply { topMargin = dp(6) })
         dots = LinearLayout(this).apply { gravity = Gravity.CENTER }
         panel.addView(dots, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM).apply { bottomMargin = dp(8) })
 
-        panel.addView(TextClock(this).apply {
-            format12Hour = "EEEE\ndd/MM/yyyy"; format24Hour = "EEEE\ndd/MM/yyyy"
-            textSize = 24f; setTextColor(0xFF5A6068.toInt()); setTypeface(null, Typeface.BOLD)
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(48) })
-        panel.addView(TextClock(this).apply {
-            format12Hour = "HH:mm:ss"; format24Hour = "HH:mm:ss"
-            textSize = 40f; setTextColor(0xFF5A6068.toInt()); setTypeface(null, Typeface.BOLD)
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(48) })
+        panel.addView(DateBlock(this, 28f, 18f),
+            FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(48) })
+        panel.addView(TimeBlock(this, 46f, 22f),
+            FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(48) })
 
         return root
     }
@@ -223,20 +218,28 @@ class MainActivity : Activity() {
             val d = i - sel
             val s = if (d == 0) 2.0f else 0.9f
             val tx = d * step + if (d > 0) dp(50) else if (d < 0) -dp(50) else 0
-            val a = if (d == 0) 1f else 0.85f
-            if (animate) v.animate().translationX(tx.toFloat()).scaleX(s).scaleY(s).alpha(a).setDuration(180).start()
+            val a = if (d == 0) 1f else 0.9f
+            if (animate) v.animate().translationX(tx.toFloat()).scaleX(s).scaleY(s).alpha(a)
+                .setDuration(240).setInterpolator(DecelerateInterpolator(1.5f)).start()
             else { v.translationX = tx.toFloat(); v.scaleX = s; v.scaleY = s; v.alpha = a }
         }
         title.text = cats[sel].title
         renderMenu()
+        if (animate) {
+            title.alpha = 0f; title.translationY = dp(6).toFloat()
+            title.animate().alpha(1f).translationY(0f).setDuration(220).start()
+            menu.alpha = 0f; menu.animate().alpha(1f).setDuration(220).start()
+        }
         dots.removeAllViews()
         cats.indices.forEach { i ->
+            val on = i == sel
             dots.addView(View(this).apply {
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (i == sel) 0xFFE30613.toInt() else 0xFF8A9099.toInt())
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(4).toFloat()
+                    setColor(if (on) 0xFFE30613.toInt() else 0xFF59606B.toInt())
                 }
-            }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginStart = dp(5); marginEnd = dp(5) })
+            }, LinearLayout.LayoutParams(dp(if (on) 18 else 7), dp(7)).apply { marginStart = dp(4); marginEnd = dp(4) })
         }
     }
 
@@ -251,15 +254,17 @@ class MainActivity : Activity() {
             val on = i == sub
             menu.addView(TextView(this).apply {
                 text = items[i].label
-                textSize = 18f
                 gravity = Gravity.CENTER
                 maxLines = 1
-                setPadding(dp(12), dp(4), dp(12), dp(4))
+                setPadding(dp(14), dp(5), dp(14), dp(5))
                 if (on) {
-                    setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
-                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(0xFFFF3B3B.toInt(), 0xFFB00010.toInt())).apply { cornerRadius = dp(8).toFloat() }
-                } else setTextColor(0xFFE8E8E8.toInt())
+                    textSize = 20f
+                    setTextColor(Color.WHITE); setTypeface(Ui.medium, Typeface.BOLD)
+                    background = Ui.pill(dp(12).toFloat(), dp(1))
+                } else {
+                    textSize = 17f
+                    setTextColor(0xFFE8EAEE.toInt()); alpha = 0.82f; typeface = Ui.medium
+                }
             }, ViewGroup.LayoutParams(-1, -2))
         }
     }
@@ -278,7 +283,7 @@ class MainActivity : Activity() {
         return true
     }
 
-    override fun onNewIntent(intent: Intent) {
+    override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         sel = 0; sub = 0; refresh(true)
     }

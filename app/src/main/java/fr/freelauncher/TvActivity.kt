@@ -35,14 +35,12 @@ class TvActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var info: TextView
 
-    private lateinit var numBadge: TextView
     private var groups: Map<String, List<Channel>> = emptyMap()
     private var names: List<String> = emptyList()
     private var g = 0
     private var c = 0
     private var full = false
     private var playingUrl: String? = null
-    private var digitBuf = StringBuilder()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun cur(): List<Channel> = groups[names.getOrNull(g)] ?: emptyList()
@@ -138,21 +136,8 @@ class TvActivity : Activity() {
         sky.addView(info, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             marginStart = dp(30); topMargin = dp(24)
         })
-        numBadge = TextView(this).apply {
-            textSize = 34f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
-            visibility = View.GONE
-            background = GradientDrawable().apply {
-                setColor(0xCC15181D.toInt())
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(2), 0xFFE30613.toInt())
-            }
-            setPadding(dp(22), dp(10), dp(22), dp(10))
-        }
-        sky.addView(numBadge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-            marginEnd = dp(36); topMargin = dp(24)
-        })
 
-        panel = FrameLayout(this).apply { setBackgroundColor(0xFF15181D.toInt()) }
+        panel = FrameLayout(this).apply { background = Ui.panelBg() }
         root.addView(panel, LinearLayout.LayoutParams(-1, 0, 0.38f))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         panel.addView(col, FrameLayout.LayoutParams(-1, -1))
@@ -165,14 +150,10 @@ class TvActivity : Activity() {
         col.addView(menu, LinearLayout.LayoutParams(dp(420), -2).apply { topMargin = dp(4) })
         footer = TextView(this).apply { textSize = 12f; setTextColor(0xFF8A9099.toInt()); gravity = Gravity.CENTER }
         panel.addView(footer, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(6) })
-        panel.addView(TextClock(this).apply {
-            format12Hour = "EEEE\ndd/MM/yyyy"; format24Hour = "EEEE\ndd/MM/yyyy"
-            textSize = 20f; setTextColor(0xFF5A6068.toInt()); setTypeface(null, Typeface.BOLD)
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(40) })
-        panel.addView(TextClock(this).apply {
-            format12Hour = "HH:mm:ss"; format24Hour = "HH:mm:ss"
-            textSize = 34f; setTextColor(0xFF5A6068.toInt()); setTypeface(null, Typeface.BOLD)
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(40) })
+        panel.addView(DateBlock(this, 22f, 14f),
+            FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(40) })
+        panel.addView(TimeBlock(this, 36f, 18f),
+            FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(40) })
         return root
     }
 
@@ -186,16 +167,13 @@ class TvActivity : Activity() {
         for (i in start until minOf(items.size, start + 4)) {
             val on = i == c
             val playing = items[i].url == playingUrl
-            val assignedNum = Config.numberForChannel(this, items[i].name)
-            val prefix = (if (playing) "▶  " else "") + (if (assignedNum != null) "$assignedNum. " else "")
             menu.addView(TextView(this).apply {
-                text = prefix + items[i].name
+                text = (if (playing) "▶  " else "") + items[i].name
                 textSize = 18f; gravity = Gravity.CENTER; maxLines = 1
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 if (on) {
                     setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
-                    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(0xFFFF3B3B.toInt(), 0xFFB00010.toInt())).apply { cornerRadius = dp(8).toFloat() }
+                    background = Ui.pill(dp(10).toFloat(), dp(1))
                 } else setTextColor(0xFFE8E8E8.toInt())
             }, ViewGroup.LayoutParams(-1, -2))
         }
@@ -207,9 +185,7 @@ class TvActivity : Activity() {
         status.text = "Chargement…"; status.visibility = View.VISIBLE
         player.setMediaItem(MediaItem.fromUri(ch.url))
         player.prepare(); player.playWhenReady = true
-        val n = Config.numberForChannel(this, ch.name)
-        info.text = (if (n != null) "$n - " else "") + ch.name
-        info.visibility = View.VISIBLE
+        info.text = ch.name; info.visibility = View.VISIBLE
         info.removeCallbacks(hideInfo); info.postDelayed(hideInfo, 3000)
         render()
     }
@@ -229,62 +205,7 @@ class TvActivity : Activity() {
         play(items[c])
     }
 
-
-    private val commitDigits = Runnable {
-        val targetNum = digitBuf.toString().toIntOrNull()
-        digitBuf.clear()
-        numBadge.visibility = View.GONE
-        if (targetNum != null) zapToNumber(targetNum)
-    }
-
-    private fun onDigit(d: Int) {
-        if (digitBuf.length >= 4) digitBuf.clear()
-        digitBuf.append(d)
-        numBadge.text = digitBuf.toString()
-        numBadge.visibility = View.VISIBLE
-        numBadge.removeCallbacks(commitDigits)
-        numBadge.postDelayed(commitDigits, 1400)
-    }
-
-    private fun zapToNumber(num: Int) {
-        val targetName = Config.channelNumbers(this)[num]
-        val allChannels = groups["Toutes les chaînes"] ?: cur()
-        if (allChannels.isEmpty()) return
-
-        var matchIdx = -1
-        if (targetName != null) {
-            matchIdx = allChannels.indexOfFirst { it.name.equals(targetName, ignoreCase = true) }
-            if (matchIdx < 0) {
-                matchIdx = allChannels.indexOfFirst { it.name.contains(targetName, ignoreCase = true) }
-            }
-        }
-        // Fallback: if no custom mapping or not found, use 1-based index in current list
-        if (matchIdx < 0 && num in 1..allChannels.size) {
-            matchIdx = num - 1
-        }
-
-        if (matchIdx >= 0) {
-            val allGroupIdx = names.indexOf("Toutes les chaînes")
-            if (allGroupIdx >= 0) g = allGroupIdx
-            c = matchIdx
-            play(allChannels[matchIdx])
-        } else {
-            info.text = "Chaîne $num introuvable"
-            info.visibility = View.VISIBLE
-            info.removeCallbacks(hideInfo)
-            info.postDelayed(hideInfo, 2500)
-        }
-    }
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
-            onDigit(keyCode - KeyEvent.KEYCODE_0)
-            return true
-        }
-        if (keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
-            onDigit(keyCode - KeyEvent.KEYCODE_NUMPAD_0)
-            return true
-        }
         val items = cur()
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!full && g > 0) { g--; c = 0; render() }
@@ -294,11 +215,6 @@ class TvActivity : Activity() {
             KeyEvent.KEYCODE_CHANNEL_UP -> zap(1)
             KeyEvent.KEYCODE_CHANNEL_DOWN -> zap(-1)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (digitBuf.isNotEmpty()) {
-                    numBadge.removeCallbacks(commitDigits)
-                    commitDigits.run()
-                    return true
-                }
                 val ch = items.getOrNull(c) ?: return true
                 if (full) setFull(false)
                 else if (ch.url == playingUrl) setFull(true)
