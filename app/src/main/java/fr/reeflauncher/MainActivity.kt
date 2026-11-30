@@ -1,4 +1,4 @@
-package fr.freelauncher
+package fr.reeflauncher
 
 import android.app.Activity
 import android.content.Intent
@@ -67,6 +67,9 @@ class MainActivity : Activity() {
         try { startActivity(i) } catch (e: Exception) { toast("Indisponible sur cet appareil") }
     }
 
+    private fun openWestern(mode: Int) =
+        startActivity(Intent(this, WesternActivity::class.java).putExtra("mode", mode))
+
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun apps(): List<Item> {
@@ -122,14 +125,13 @@ class MainActivity : Activity() {
                 Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) }
             )
         },
-        Cat("western", "Western", R.drawable.ic_videos) {
+        Cat("western", "Western", R.drawable.ic_western) {
             listOf(
-                Item("Films Western (Nuvio)") {
-                    startActivity(Intent(this, CatalogActivity::class.java)
-                        .putExtra("type", "movie")
-                        .putExtra("genre", "Western")
-                        .putExtra("title", "Films Western"))
-                }
+                Item("Populaires") { openWestern(0) },
+                Item("Mieux notés") { openWestern(1) },
+                Item("Classiques (avant 1970)") { openWestern(3) },
+                Item("Récents (2000+)") { openWestern(2) },
+                Item("Rechercher un western") { startActivity(Intent(this, WesternActivity::class.java).putExtra("search", true)) }
             )
         },
         Cat("music", "Musiques", R.drawable.ic_music) { emptyList() },

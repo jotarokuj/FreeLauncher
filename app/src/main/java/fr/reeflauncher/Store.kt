@@ -1,4 +1,4 @@
-package fr.freelauncher
+package fr.reeflauncher
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -74,6 +74,7 @@ object Loader {
     fun load(s: Source, progress: (Int) -> Unit = {}): List<Channel> =
         if (s.type == "xtream") xtream(s, progress) else m3u(open(s.url), progress)
 
+    // Lecture en flux : on ne garde jamais le fichier entier en mémoire
     fun m3u(input: InputStream, progress: (Int) -> Unit): List<Channel> {
         val out = ArrayList<Channel>()
         val pool = HashMap<String, String>()
@@ -146,6 +147,7 @@ object Loader {
     }
 }
 
+// Cache disque : ouverture instantanée aux lancements suivants
 object Cache {
     private fun file(c: Context, s: Source) =
         File(c.filesDir, "ch_" + Integer.toHexString((s.type + s.url + s.user).hashCode()) + ".tsv")
@@ -184,18 +186,14 @@ object Cache {
 }
 
 object Config {
-    const val TMDB_API_KEY = "30500e70099ae6608b991b35f0adfeae"
-
     val CATS = listOf(
         "web" to "Web", "apps" to "Applications", "photos" to "Photos", "tv" to "Télévision",
-        "videos" to "Vidéos", "western" to "Western", "music" to "Musiques",
-        "disc" to "Disques", "settings" to "Réglages"
+        "videos" to "Vidéos", "western" to "Western", "music" to "Musiques", "disc" to "Disques", "settings" to "Réglages"
     )
 
     private val DEFAULTS = mapOf(
         "web" to listOf("io.gh.reisxd.tizentube.cobalt"),
         "videos" to listOf("space.nuvio.nativelegacy", "com.amazon.amazonvideo.livingroom", "com.disney.disneyplus"),
-        "western" to listOf("space.nuvio.nativelegacy"),
         "music" to listOf("com.spotify.tv.android", "com.google.android.youtube.tvmusic")
     )
 
@@ -233,32 +231,51 @@ object Config {
     fun sortMode(c: Context) = prefs(c).getInt("sort", 0)
     fun setSortMode(c: Context, m: Int) = prefs(c).edit().putInt("sort", m).apply()
 
-    // Filtrage des chaînes (0 = Toutes, 1 = Mes chaînes numérotées uniquement, 2 = Groupes autorisés uniquement, 3 = Exclure XXX/Adultes/VOD)
-    fun tvFilterMode(c: Context) = prefs(c).getInt("tv_filter_mode", 0)
-    fun setTvFilterMode(c: Context, m: Int) = prefs(c).edit().putInt("tv_filter_mode", m).apply()
-
-    fun tvKeywordFilter(c: Context): String = prefs(c).getString("tv_keyword_filter", "") ?: ""
-    fun setTvKeywordFilter(c: Context, kw: String) = prefs(c).edit().putString("tv_keyword_filter", kw.trim()).apply()
-
-    fun allowedGroups(c: Context, key: String): Set<String> {
-        val raw = prefs(c).getString("groups_$key", null) ?: return emptySet()
-        val arr = JSONArray(raw)
-        return (0 until arr.length()).map { arr.getString(it) }.toSet()
-    }
-
-    fun setAllowedGroups(c: Context, key: String, groups: Set<String>) {
-        prefs(c).edit().putString("groups_$key", JSONArray(groups.toList()).toString()).apply()
-    }
-
-    // Choix de l'application / fork Nuvio
-    fun nuvioPackage(c: Context): String = prefs(c).getString("nuvio_pkg", "") ?: ""
-    fun setNuvioPackage(c: Context, pkg: String) = prefs(c).edit().putString("nuvio_pkg", pkg).apply()
-
     fun nuvioMode(c: Context) = prefs(c).getInt("nuvio_mode", 1)
     fun setNuvioMode(c: Context, m: Int) = prefs(c).edit().putInt("nuvio_mode", m).apply()
 
-    fun tmdbKey(c: Context): String = prefs(c).getString("tmdb_key", TMDB_API_KEY) ?: TMDB_API_KEY
-    fun setTmdbKey(c: Context, k: String) = prefs(c).edit().putString("tmdb_key", k.trim().ifEmpty { TMDB_API_KEY }).apply()
+    // ---- Application Nuvio choisie ("" = automatique) ----
+    fun nuvioPkg(c: Context) = prefs(c).getString("nuvio_pkg", "") ?: ""
+    fun setNuvioPkg(c: Context, p: String) = prefs(c).edit().putString("nuvio_pkg", p).apply()
+
+    // ---- Clé TMDB (modifiable, sinon clé par défaut) ----
+    fun tmdbKey(c: Context) = prefs(c).getString("tmdb_key", null)?.takeIf { it.isNotBlank() } ?: Tmdb.DEFAULT_KEY
+    fun setTmdbKey(c: Context, k: String) = prefs(c).edit().putString("tmdb_key", k.trim()).apply()
+
+    // ---- Filtre d'affichage des chaînes (par liste) ----
+    class ChFilter(val hidden: Set<String>, val keep: List<String>, val drop: List<String>) {
+        val active get() = hidden.isNotEmpty() || keep.isNotEmpty() || drop.isNotEmpty()
+        fun passes(ch: Channel): Boolean {
+            if (ch.group in hidden) return false
+            if (keep.isNotEmpty() || drop.isNotEmpty()) {
+                val hay = (ch.group + " " + ch.name).lowercase()
+                if (keep.isNotEmpty() && keep.none { hay.contains(it) }) return false
+                if (drop.any { hay.contains(it) }) return false
+            }
+            return true
+        }
+    }
+
+    fun splitWords(s: String): List<String> =
+        s.split(',', ';', '|', '\n').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    fun filterHidden(c: Context, key: String): Set<String> {
+        val arr = JSONArray(prefs(c).getString("fhide_$key", "[]") ?: "[]")
+        return (0 until arr.length()).map { arr.getString(it) }.toSet()
+    }
+    fun setFilterHidden(c: Context, key: String, v: Set<String>) =
+        prefs(c).edit().putString("fhide_$key", JSONArray(v.toList()).toString()).apply()
+
+    fun filterKeepText(c: Context, key: String) = prefs(c).getString("fkeep_$key", "") ?: ""
+    fun filterDropText(c: Context, key: String) = prefs(c).getString("fdrop_$key", "") ?: ""
+    fun setFilterWords(c: Context, key: String, keep: String, drop: String) =
+        prefs(c).edit().putString("fkeep_$key", keep.trim()).putString("fdrop_$key", drop.trim()).apply()
+
+    fun filter(c: Context, key: String) =
+        ChFilter(filterHidden(c, key), splitWords(filterKeepText(c, key)), splitWords(filterDropText(c, key)))
+
+    fun clearFilter(c: Context, key: String) =
+        prefs(c).edit().remove("fhide_$key").remove("fkeep_$key").remove("fdrop_$key").apply()
 
     fun nums(c: Context, key: String): MutableMap<String, Int> {
         val out = HashMap<String, Int>()

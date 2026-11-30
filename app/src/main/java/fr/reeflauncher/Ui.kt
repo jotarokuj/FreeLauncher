@@ -1,4 +1,4 @@
-package fr.freelauncher
+package fr.reeflauncher
 
 import android.animation.ValueAnimator
 import android.content.Context

@@ -1,4 +1,4 @@
-package fr.freelauncher
+package fr.reeflauncher
 
 import android.app.Activity
 import android.app.AlertDialog

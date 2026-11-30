@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "fr.freelauncher"
+    namespace = "fr.reeflauncher"
     compileSdk = 34
     defaultConfig {
-        applicationId = "fr.freelauncher"
+        applicationId = "fr.reeflauncher"
         minSdk = 24
         targetSdk = 34
         versionCode = 8
