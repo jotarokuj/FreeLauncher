@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.JsonReader
 import android.util.JsonToken
+import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -77,7 +78,7 @@ object Loader {
         val pool = HashMap<String, String>()
         val gRe = Regex("group-title=\"([^\"]*)\"")
         var name = ""; var group = ""
-        input.bufferedReader(Charsets.UTF_8, 65536).useLines { lines ->
+        BufferedReader(InputStreamReader(input, Charsets.UTF_8), 65536).useLines { lines ->
             for (raw in lines) {
                 val l = raw.trim()
                 if (l.startsWith("#EXTINF")) {
