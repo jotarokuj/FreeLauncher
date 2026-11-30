@@ -39,6 +39,8 @@ class CustomizeActivity : Activity() {
             "Applications par catégorie",
             "Icône d'une catégorie",
             "Fond d'écran",
+            "Tri des chaînes et numéros",
+            "Lien Nuvio (films et séries)",
             "Tout réinitialiser"
         )
         val lv = ListView(this).apply {
@@ -61,7 +63,9 @@ class CustomizeActivity : Activity() {
                     imageDialog(id, "Icône : " + Config.CATS.first { it.first == id }.second)
                 }
                 2 -> imageDialog("bg", "Fond d'écran")
-                3 -> dlg().setTitle("Tout réinitialiser ?")
+                3 -> sortDialog()
+                4 -> nuvioDialog()
+                5 -> dlg().setTitle("Tout réinitialiser ?")
                     .setPositiveButton("Oui") { _, _ -> Config.resetAll(this); toast("Réinitialisé") }
                     .setNegativeButton("Non", null).show()
             }
@@ -162,4 +166,32 @@ class CustomizeActivity : Activity() {
     }
 
     private fun fail() = runOnUiThread { toast("Impossible de charger l'image") }
+
+    // ---------- Tri / numéros des chaînes ----------
+    private fun sortDialog() {
+        val labels = arrayOf("Ordre de la liste (par défaut)", "Alphabétique (A → Z)", "Par numéro (mes numéros d'abord)")
+        dlg().setTitle("Tri des chaînes")
+            .setSingleChoiceItems(labels, Config.sortMode(this)) { d, i ->
+                Config.setSortMode(this, i); toast("Tri enregistré"); d.dismiss()
+            }
+            .setNeutralButton("Effacer les numéros") { _, _ ->
+                val s = Store.all(this).getOrNull(Store.active(this))
+                if (s != null) { Config.saveNums(this, Config.srcKey(s), HashMap()); toast("Numéros effacés") }
+            }
+            .setNegativeButton("Fermer", null).show()
+    }
+
+    // ---------- Lien Nuvio ----------
+    private fun nuvioDialog() {
+        val labels = arrayOf("Ouvrir seulement l'app Nuvio") + Nuvio.TEMPLATES
+        var choice = Config.nuvioMode(this).coerceIn(0, labels.size - 1)
+        dlg().setTitle("Format du lien Nuvio")
+            .setSingleChoiceItems(labels, choice) { _, i -> choice = i }
+            .setPositiveButton("Enregistrer") { _, _ -> Config.setNuvioMode(this, choice); toast("Enregistré") }
+            .setNeutralButton("Tester (Matrix)") { _, _ ->
+                Config.setNuvioMode(this, choice)
+                Nuvio.open(this, "movie", "tt0133093", "603")?.let { toast(it) }
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
 }

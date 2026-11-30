@@ -69,6 +69,8 @@ object Loader {
 
     fun bytes(url: String): ByteArray = open(url).use { it.readBytes() }
 
+    fun text(url: String): String = open(url).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
     fun load(s: Source, progress: (Int) -> Unit = {}): List<Channel> =
         if (s.type == "xtream") xtream(s, progress) else m3u(open(s.url), progress)
 
@@ -222,6 +224,26 @@ object Config {
             bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it)
         }
         return true
+    }
+
+    fun srcKey(s: Source): String = Integer.toHexString((s.type + s.url + s.user).hashCode())
+
+    fun sortMode(c: Context) = prefs(c).getInt("sort", 0)
+    fun setSortMode(c: Context, m: Int) = prefs(c).edit().putInt("sort", m).apply()
+
+    fun nuvioMode(c: Context) = prefs(c).getInt("nuvio_mode", 1)
+    fun setNuvioMode(c: Context, m: Int) = prefs(c).edit().putInt("nuvio_mode", m).apply()
+
+    fun nums(c: Context, key: String): MutableMap<String, Int> {
+        val out = HashMap<String, Int>()
+        val o = JSONObject(prefs(c).getString("nums_$key", "{}") ?: "{}")
+        val it = o.keys()
+        while (it.hasNext()) { val k = it.next(); out[k] = o.optInt(k) }
+        return out
+    }
+
+    fun saveNums(c: Context, key: String, m: Map<String, Int>) {
+        prefs(c).edit().putString("nums_$key", JSONObject(m).toString()).apply()
     }
 
     fun resetAll(c: Context) {

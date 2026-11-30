@@ -116,7 +116,11 @@ class MainActivity : Activity() {
             )
         },
         Cat("videos", "Vidéos", R.drawable.ic_videos) {
-            listOf(Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) })
+            listOf(
+                Item("Films (Nuvio)") { startActivity(Intent(this, CatalogActivity::class.java).putExtra("type", "movie")) },
+                Item("Séries (Nuvio)") { startActivity(Intent(this, CatalogActivity::class.java).putExtra("type", "series")) },
+                Item("Mes vidéos") { launch(Intent(Intent.ACTION_VIEW).setType("video/*")) }
+            )
         },
         Cat("music", "Musiques", R.drawable.ic_music) { emptyList() },
         Cat("disc", "Disques", R.drawable.ic_disc) {

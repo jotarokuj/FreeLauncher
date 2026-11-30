@@ -1,19 +1,20 @@
 package fr.freelauncher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextClock
 import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -35,15 +36,24 @@ class TvActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var info: TextView
 
+    private var all: List<Channel> = emptyList()
     private var groups: Map<String, List<Channel>> = emptyMap()
     private var names: List<String> = emptyList()
+    private var nums: MutableMap<String, Int> = HashMap()
+    private var byNumber: Map<Int, Channel> = emptyMap()
     private var g = 0
     private var c = 0
     private var full = false
     private var playingUrl: String? = null
+    private var src: Source? = null
+    private var typed = ""
+
+    private val hideInfo = Runnable { info.visibility = View.GONE }
+    private val commit = Runnable { commitNumber() }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun cur(): List<Channel> = groups[names.getOrNull(g)] ?: emptyList()
+    private fun label(ch: Channel) = (nums[ch.url]?.let { "$it  " } ?: "") + ch.name
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,20 +83,13 @@ class TvActivity : Activity() {
         }
         val s = srcs[Store.active(this).coerceIn(0, srcs.size - 1)]
         src = s
+        nums = Config.nums(this, Config.srcKey(s))
         loadChannels(s, intent.getBooleanExtra("refresh", false))
     }
 
-    private var src: Source? = null
-
+    // ---------- Chargement ----------
     private fun showList(list: List<Channel>) {
-        val grouped = LinkedHashMap<String, List<Channel>>()
-        if (list.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = list
-        grouped.putAll(list.groupBy { it.group })
-        runOnUiThread {
-            groups = grouped; names = grouped.keys.toList(); g = 0; c = 0
-            status.text = if (list.isEmpty()) "Liste vide" else "Choisis une chaîne (OK)"
-            render()
-        }
+        runOnUiThread { all = list; rebuild() }
     }
 
     private fun loadChannels(s: Source, force: Boolean) {
@@ -115,6 +118,94 @@ class TvActivity : Activity() {
         }.start()
     }
 
+    // ---------- Groupes, tri, numéros ----------
+    private fun rebuild() {
+        val prevName = names.getOrNull(g)
+        val prevUrl = cur().getOrNull(c)?.url
+        val mode = Config.sortMode(this)
+        fun sorted(l: List<Channel>): List<Channel> = when (mode) {
+            1 -> l.sortedBy { it.name.lowercase() }
+            2 -> l.sortedBy { nums[it.url] ?: Int.MAX_VALUE }
+            else -> l
+        }
+        val numbered = all.filter { nums.containsKey(it.url) }.sortedBy { nums[it.url] ?: 0 }
+        val grouped = LinkedHashMap<String, List<Channel>>()
+        if (numbered.isNotEmpty()) grouped["★ Mes chaînes"] = numbered
+        if (all.map { it.group }.distinct().size > 1) grouped["Toutes les chaînes"] = sorted(all)
+        for ((k, v) in all.groupBy { it.group }) grouped[k] = sorted(v)
+        groups = grouped
+        names = grouped.keys.toList()
+        val bn = HashMap<Int, Channel>()
+        numbered.forEach { ch -> nums[ch.url]?.let { bn[it] = ch } }
+        byNumber = bn
+
+        g = 0; c = 0
+        if (prevName != null) {
+            val gi = names.indexOf(prevName)
+            if (gi >= 0) {
+                g = gi
+                val ci = cur().indexOfFirst { it.url == prevUrl }
+                c = if (ci >= 0) ci else 0
+            }
+        }
+        status.text = if (all.isEmpty()) "Liste vide" else "Choisis une chaîne (OK)"
+        render()
+    }
+
+    private fun saveNums() {
+        src?.let { Config.saveNums(this, Config.srcKey(it), nums) }
+        rebuild()
+    }
+
+    private fun askNumber() {
+        val ch = cur().getOrNull(c) ?: return
+        val et = EditText(this).apply {
+            setSingleLine(); inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "Numéro (vide = retirer)"
+            nums[ch.url]?.let { setText(it.toString()) }
+        }
+        val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(et, -1, -2) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(ch.name).setView(box)
+            .setPositiveButton("OK") { _, _ ->
+                val n = et.text.toString().trim().toIntOrNull()
+                if (n == null) nums.remove(ch.url)
+                else {
+                    nums.entries.removeAll { it.value == n && it.key != ch.url }
+                    nums[ch.url] = n
+                }
+                saveNums()
+            }
+            .setNeutralButton("Numéroter ce groupe") { _, _ ->
+                val start = et.text.toString().trim().toIntOrNull() ?: 1
+                cur().forEachIndexed { i, x -> nums[x.url] = start + i }
+                saveNums()
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun onDigit(d: Int) {
+        typed = (typed + d).takeLast(4)
+        info.text = typed; info.visibility = View.VISIBLE
+        info.removeCallbacks(hideInfo); info.removeCallbacks(commit)
+        info.postDelayed(commit, 1500)
+    }
+
+    private fun commitNumber() {
+        val n = typed.toIntOrNull()
+        typed = ""
+        val ch = n?.let { byNumber[it] }
+        if (ch == null) {
+            info.text = "Aucune chaîne n° ${n ?: ""}"; info.visibility = View.VISIBLE
+            info.removeCallbacks(hideInfo); info.postDelayed(hideInfo, 1500)
+            return
+        }
+        val gi = names.indexOf("★ Mes chaînes")
+        if (gi >= 0) { g = gi; c = cur().indexOf(ch).coerceAtLeast(0) }
+        play(ch)
+    }
+
+    // ---------- Interface ----------
     private fun buildUi(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -130,7 +221,7 @@ class TvActivity : Activity() {
         }
         sky.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         info = TextView(this).apply {
-            textSize = 22f; setTextColor(Color.WHITE); visibility = View.GONE
+            textSize = 24f; setTextColor(Color.WHITE); visibility = View.GONE; typeface = Ui.medium
             setBackgroundColor(0xAA000000.toInt()); setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         sky.addView(info, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
@@ -139,15 +230,16 @@ class TvActivity : Activity() {
 
         panel = FrameLayout(this).apply { background = Ui.panelBg() }
         root.addView(panel, LinearLayout.LayoutParams(-1, 0, 0.38f))
+        panel.addView(View(this).apply { setBackgroundColor(0x33FFFFFF) }, FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         panel.addView(col, FrameLayout.LayoutParams(-1, -1))
         title = TextView(this).apply {
-            textSize = 30f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+            textSize = 30f; setTextColor(Color.WHITE); typeface = Ui.medium
             gravity = Gravity.CENTER; maxLines = 1
         }
         col.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(menu, LinearLayout.LayoutParams(dp(420), -2).apply { topMargin = dp(4) })
+        col.addView(menu, LinearLayout.LayoutParams(dp(460), -2).apply { topMargin = dp(4) })
         footer = TextView(this).apply { textSize = 12f; setTextColor(0xFF8A9099.toInt()); gravity = Gravity.CENTER }
         panel.addView(footer, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(6) })
         panel.addView(DateBlock(this, 22f, 14f),
@@ -168,16 +260,20 @@ class TvActivity : Activity() {
             val on = i == c
             val playing = items[i].url == playingUrl
             menu.addView(TextView(this).apply {
-                text = (if (playing) "▶  " else "") + items[i].name
-                textSize = 18f; gravity = Gravity.CENTER; maxLines = 1
+                text = (if (playing) "▶  " else "") + label(items[i])
+                gravity = Gravity.CENTER; maxLines = 1
                 setPadding(dp(12), dp(4), dp(12), dp(4))
                 if (on) {
-                    setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+                    textSize = 19f
+                    setTextColor(Color.WHITE); setTypeface(Ui.medium, Typeface.BOLD)
                     background = Ui.pill(dp(10).toFloat(), dp(1))
-                } else setTextColor(0xFFE8E8E8.toInt())
+                } else {
+                    textSize = 16f; typeface = Ui.medium
+                    setTextColor(0xFFE8EAEE.toInt()); alpha = 0.82f
+                }
             }, ViewGroup.LayoutParams(-1, -2))
         }
-        footer.text = "Groupe ${g + 1}/${names.size}  •  chaîne ${c + 1}/${items.size}  •  MENU : actualiser"
+        footer.text = "Groupe ${g + 1}/${names.size}  •  ${c + 1}/${items.size}  •  OK long : n° de chaîne  •  MENU : actualiser"
     }
 
     private fun play(ch: Channel) {
@@ -185,12 +281,10 @@ class TvActivity : Activity() {
         status.text = "Chargement…"; status.visibility = View.VISIBLE
         player.setMediaItem(MediaItem.fromUri(ch.url))
         player.prepare(); player.playWhenReady = true
-        info.text = ch.name; info.visibility = View.VISIBLE
+        info.text = label(ch); info.visibility = View.VISIBLE
         info.removeCallbacks(hideInfo); info.postDelayed(hideInfo, 3000)
         render()
     }
-
-    private val hideInfo = Runnable { info.visibility = View.GONE }
 
     private fun setFull(f: Boolean) {
         full = f
@@ -205,7 +299,22 @@ class TvActivity : Activity() {
         play(items[c])
     }
 
+    private fun onOk() {
+        if (typed.isNotEmpty()) { info.removeCallbacks(commit); commitNumber(); return }
+        val ch = cur().getOrNull(c) ?: return
+        if (full) setFull(false)
+        else if (ch.url == playingUrl) setFull(true)
+        else play(ch)
+    }
+
+    // ---------- Télécommande ----------
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val digit = when (keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+            else -> -1
+        }
+        if (digit >= 0) { onDigit(digit); return true }
         val items = cur()
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!full && g > 0) { g--; c = 0; render() }
@@ -214,17 +323,28 @@ class TvActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> if (full) zap(1) else if (c < items.size - 1) { c++; render() }
             KeyEvent.KEYCODE_CHANNEL_UP -> zap(1)
             KeyEvent.KEYCODE_CHANNEL_DOWN -> zap(-1)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                val ch = items.getOrNull(c) ?: return true
-                if (full) setFull(false)
-                else if (ch.url == playingUrl) setFull(true)
-                else play(ch)
-            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (event.repeatCount == 0) event.startTracking() }
             KeyEvent.KEYCODE_MENU -> src?.let { loadChannels(it, true) }
             KeyEvent.KEYCODE_BACK -> if (full) setFull(false) else finish()
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) &&
+            event.isTracking && !event.isCanceled) {
+            onOk(); return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (!full) askNumber()
+            return true
+        }
+        return super.onKeyLongPress(keyCode, event)
     }
 
     override fun onStop() { super.onStop(); player.pause() }
