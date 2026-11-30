@@ -248,7 +248,7 @@ class CustomizeActivity : Activity() {
             hint = "Ex: FR, Canal, Sport… (vide = désactiver)"
             setSingleLine()
             setText(Config.tvKeywordFilter(this))
-        }
+            setText(Config.tvKeywordFilter(this@CustomizeActivity))
         dlg().setTitle("Filtrer les chaînes par mot-clé")
             .setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(et, -1, -2) })
             .setPositiveButton("Appliquer") { _, _ ->
